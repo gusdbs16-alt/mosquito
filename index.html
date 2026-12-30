@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>모기</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<canvas id="c"></canvas><div id="vig"></div><div id="black"></div>
+<div id="hud">
+  <div id="top"><div id="clock"></div><div id="goal"></div></div>
+  <div id="hosts"><div class="host" id="host0"><b>사람</b><span></span><div><i></i></div></div><div class="host" id="host1"><b>개</b><span></span><div><i></i></div></div></div>
+  <div id="belly">
+    <svg viewBox="0 0 62 166" aria-hidden="true"><defs><clipPath id="ab"><path d="M31 4C47 4 57 30 57 72S47 162 31 162 5 114 5 72 15 4 31 4Z"/></clipPath></defs>
+      <g clip-path="url(#ab)"><rect width="62" height="166" fill="#14161c" opacity=".72"/><rect id="fill" x="0" y="150" width="62" height="12" fill="#b3261e"/><g stroke="#0c1018" stroke-opacity=".55" stroke-width="2.5" fill="none"><path d="M0 34q31 9 62 0M0 62q31 9 62 0M0 92q31 9 62 0M0 121q31 9 62 0"/></g></g>
+      <path d="M31 4C47 4 57 30 57 72S47 162 31 162 5 114 5 72 15 4 31 4Z" fill="none" stroke="#ece6d8" stroke-width="2"/><path d="M0 67.2h10M52 67.2h10" stroke="#dba04e" stroke-width="3"/></svg>
+    <div><div id="blood">0</div><small>60부터 알을 낳음</small><div class="stam"><div id="stamina"></div></div></div>
+  </div>
+  <div id="ring"></div><div id="dot"></div><div id="prompt"></div><div id="note"></div>
+</div>
+<section class="screen" id="title"><h1>모기</h1><p>새벽 두 시, 찢어진 방충망으로 들어왔습니다. 해가 뜨기 전에 피를 모아 물가에 알을 낳으세요.</p>
+  <dl><dt>마우스</dt><dd>보는 방향</dd><dt>W A S D</dt><dd>날기, 앉아서는 걷기</dd><dt>Space, C</dt><dd>위로, 아래로</dd><dt>Shift</dt><dd>빠르게 (소리가 커짐)</dd><dt>클릭 또는 E</dt><dd>앉기, 누르고 있으면 빨기</dd><dt>Q</dt><dd>숨과 체온, 물기 느끼기</dd><dt>V, M</dt><dd>시점 바꾸기, 소리 끄기</dd></dl>
+  <button id="start">날아오르기</button></section>
+<section class="screen" id="pause" hidden><h2>멈춤</h2><p>모기도 벽에 앉아 쉽니다.</p><button id="resume">계속하기</button></section>
+<section class="screen" id="result" hidden><h2 id="r-head"></h2><p id="r-text"></p><dl id="r-rows"></dl><button id="again"></button></section>
+<script type="module" src="/src/main.ts"></script>
+</body></html>

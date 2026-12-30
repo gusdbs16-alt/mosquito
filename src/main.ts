@@ -1,0 +1,86 @@
+import '@fontsource/ibm-plex-sans-kr/400.css';
+import '@fontsource/ibm-plex-sans-kr/600.css';
+import './ui/style.css';
+import { Sound } from './audio/sound';
+import { C, ZONES } from './core/config';
+import { Input, Sim, idle } from './core/sim';
+import { clamp } from './core/vec';
+import { Bot } from './dev/bot';
+import { View } from './render/view';
+import { Hud } from './ui/hud';
+
+const q = new URLSearchParams(location.search), botMode = q.has('bot'), speed = Number(q.get('speed')) || 1;
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+const view = new View(canvas), hud = new Hud(), sound = new Sound();
+let sim = new Sim(1), bot = new Bot(), state: 'title' | 'play' | 'pause' | 'result' = 'title';
+let yaw = Math.PI / 2 - 0.25, pitch = -0.16, aim = 0, acc = 0, last = performance.now(), jump = false, mouse = false, tapped = false;
+const keys = new Set<string>();
+
+const best = () => { try { return Number(localStorage.getItem('mosquito.best')) || 0; } catch { return 0; } };
+function lock() { if (!botMode) { try { void Promise.resolve(canvas.requestPointerLock()).catch(() => {}); } catch { /* 잠금을 못 쓰면 끌어서 본다 */ } } }
+function start() {
+  sim = new Sim(Number(q.get('seed')) || (Date.now() & 0xffff)); bot = new Bot(); yaw = Math.PI / 2 - 0.25; pitch = -0.16; acc = 0; keys.clear(); mouse = false; aim = 0;
+  view.reset(); state = 'play'; hud.show(null); hud.say('Q를 누르면 숨과 체온이 보입니다'); sound.start(); lock();
+}
+function pause() { if (state !== 'play') return; state = 'pause'; keys.clear(); mouse = false; hud.show('pause'); sound.quiet(); }
+function resume() { state = 'play'; hud.show(null); sound.start(); lock(); last = performance.now(); }
+
+document.getElementById('start')!.onclick = start; document.getElementById('again')!.onclick = start; document.getElementById('resume')!.onclick = resume;
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
+addEventListener('blur', () => { if (!q.has('test')) pause(); });
+addEventListener('mousemove', (e) => {
+  if (state !== 'play' || !(document.pointerLockElement || e.buttons)) return;
+  const k = 0.0022; yaw -= clamp(e.movementX, -200, 200) * k; pitch = clamp(pitch - clamp(e.movementY, -200, 200) * k, -1.5, 1.5); aim = 0;
+});
+addEventListener('mousedown', (e) => { if (state === 'play' && e.button === 0) { mouse = tapped = true; if (!document.pointerLockElement) lock(); } });
+addEventListener('mouseup', () => { mouse = false; });
+addEventListener('keydown', (e) => {
+  if (state !== 'play') return;
+  if (['Space', 'KeyC', 'Tab'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  keys.add(e.code);
+  if (e.code === 'Space') jump = true; if (e.code === 'KeyE') tapped = true;
+  if (e.code === 'KeyV') view.third = !view.third; if (e.code === 'KeyM') { sound.muted = !sound.muted; hud.say(sound.muted ? '소리 끔' : '소리 켬'); }
+  if (e.code === 'Escape') pause();
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+
+const on = (k: string) => (keys.has(k) ? 1 : 0);
+function input(): Input {
+  if (botMode) { const i = bot.input(sim, C.dt); if (sim.mode === 'fly') { const d = Math.atan2(Math.sin(i.yaw - yaw), Math.cos(i.yaw - yaw)); yaw += d * 0.03; } return i; }
+  const i = { ...idle(), x: on('KeyD') - on('KeyA'), z: on('KeyW') - on('KeyS'), y: on('Space') - on('KeyC'), yaw, pitch, boost: !!(on('ShiftLeft') || on('ShiftRight')), act: mouse || !!on('KeyE') || tapped, jump: jump && sim.mode === 'sit' };
+  tapped = false; jump = false;
+  return i;
+}
+function events() {
+  for (const e of sim.events) {
+    if (e.type === 'land') { view.land(); sound.tick(); if (sim.up.y > 0.4) aim = 0.7; const z = e.hit.zone && ZONES[e.hit.zone]; if (z && z.flow > 0) hud.say(z.itch > 0.3 ? `${z.name}. 빨리 차지만 금방 알아챕니다` : `${z.name}. 천천히 빨 수 있습니다`); }
+    if (e.type === 'takeoff') aim = 0;
+    if (e.type === 'warn') sound.warn(e.strike.warn);
+    if (e.type === 'slap') { sound.slap(); view.thump(e.near ? 1 : 0.2); }
+    if (e.type === 'wake') { sound.light(); hud.say(e.host.def.id === 'human' ? '사람이 깨어 불을 켰습니다. 멀리 숨으세요' : '개가 깼습니다. 앞발이 닿지 않게 떨어지세요'); }
+    if (e.type === 'sleep') hud.say(`${e.host.def.name === '개' ? '개가' : '사람이'} 다시 잠들었습니다`);
+    if (e.type === 'full') hud.say('알을 낳을 만큼 모았습니다. 더 모으면 알이 늘지만 몸이 무거워집니다');
+    if (e.type === 'end') { document.body.classList.toggle('dead', sim.end === 'human' || sim.end === 'dog'); sound.end(e.won); sound.quiet(); const b = Math.max(best(), sim.eggs); try { localStorage.setItem('mosquito.best', String(b)); } catch { /* 저장 못 해도 계속 */ } state = 'result'; hud.result(sim, b); setTimeout(() => { if (state === 'result') { hud.show('result'); document.exitPointerLock?.(); } }, 900); }
+  }
+  sim.events.length = 0;
+}
+let frames = 0;
+function frame(now: number) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; frames++;
+  if (state === 'play') {
+    acc += dt * speed;
+    while (acc >= C.dt) { sim.step(input()); acc -= C.dt; }
+    if (aim > 0) { aim -= dt; pitch += (-0.62 - pitch) * Math.min(1, dt * 6); }
+    if (botMode && sim.mode === 'fly') pitch += (-0.25 - pitch) * Math.min(1, dt * 3);
+    events(); hud.update(sim, dt, !!on('KeyQ')); if (sim.end === null) sound.update(sim, dt);
+  }
+  if (state === 'title') { sim.t += dt; view.render(sim, yaw + Math.sin(now / 5000) * 0.1, pitch, false, dt); }
+  else view.render(sim, yaw, pitch, state === 'play' && !!on('KeyQ'), state === 'pause' ? 0 : dt);
+  requestAnimationFrame(frame);
+}
+// 시험과 화면 확인용 손잡이
+if (q.has('test') || botMode) Object.assign(window, { mosquito: { get sim() { return sim; }, get state() { return state; }, get frames() { return frames; }, view, look: (y: number, p: number) => { yaw = y; pitch = p; aim = 0; } } });
+hud.show('title');
+if (botMode) start();
+requestAnimationFrame(frame);

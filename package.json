@@ -1,0 +1,25 @@
+{
+  "name": "mosquito",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5197",
+    "build": "tsc --noEmit && vite build --base=./",
+    "lint": "node scripts/lint_harness.mjs",
+    "test": "vitest run",
+    "check": "npm run lint && tsc --noEmit && vitest run",
+    "test:play": "npm run build && (node tests/play.mjs scenes & a=$!; node tests/play.mjs bot & b=$!; wait $a; x=$?; wait $b; y=$?; node tests/play.mjs fps && [ $x -eq 0 ] && [ $y -eq 0 ])"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans-kr": "^6.0.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

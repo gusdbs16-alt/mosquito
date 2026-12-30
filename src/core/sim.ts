@@ -1,0 +1,203 @@
+import { C, TEMPER, ZONES, ZoneId } from './config';
+import { HOSTS, HostDef, Limb } from './hosts';
+import { V3, add, clamp, dist, dot, facing, len, mul, norm, rng, sub, v } from './vec';
+import { Hit, SPAWN, distance, normal, probe, windAt } from './world';
+
+export interface Input {
+  x: number; z: number; y: number;   // 오른쪽, 앞, 위 (-1~1)
+  yaw: number; pitch: number;
+  boost: boolean; act: boolean;      // act: 앉기, 빨기, 알 낳기
+  jump: boolean;                     // 앉아 있을 때 날아오르기
+}
+export const idle = (): Input => ({ x: 0, z: 0, y: 0, yaw: Math.PI / 2, pitch: 0, boost: false, act: false, jump: false });
+
+export interface Strike { host: HostState; limb: Limb; target: V3; t: number; warn: number; air: boolean; done: boolean }
+export interface HostState { def: HostDef; itch: number; alert: number; awake: number; left: number; taken: number; coolIn: number; swatIn: number }
+export type Event =
+  | { type: 'land'; hit: Hit } | { type: 'takeoff' } | { type: 'warn'; strike: Strike } | { type: 'slap'; strike: Strike; near: boolean }
+  | { type: 'wake' | 'sleep' | 'drained'; host: HostState } | { type: 'full' } | { type: 'end'; won: boolean };
+export type End = 'eggs' | 'human' | 'dog' | 'dawn';
+
+export class Sim {
+  t = 0;
+  pos = { ...SPAWN };
+  vel = v(-40, 0, 0);
+  mode: 'fly' | 'sit' = 'fly';
+  up = v(0, 1, 0);
+  on: Hit | null = null;
+  sitT = 0;
+  suck = 0;             // 이번에 쉬지 않고 빤 시간
+  feeding = false;
+  blood = 0;
+  stamina = 1;
+  laying = 0;
+  eggs = 0;
+  end: End | null = null;
+  hosts: HostState[] = HOSTS.map((def) => ({ def, itch: 0, alert: 0, awake: 0, left: TEMPER[def.id].supply, taken: 0, coolIn: 0, swatIn: 0 }));
+  strikes: Strike[] = [];
+  events: Event[] = [];
+  private rand: () => number;
+  private actHeld = false;
+
+  constructor(seed = 1) { this.rand = rng(seed); }
+
+  get load() { return this.blood / C.maxBlood; }
+  get topSpeed() { return C.speed * (1 - C.loadSlow * this.load); }
+  get canLay() { return this.blood >= C.eggBlood; }
+
+  step(inp: Input, dt = C.dt) {
+    if (this.end) return;
+    this.t += dt;
+    if (this.mode === 'fly') this.fly(inp, dt); else this.sit(inp, dt);
+    for (const h of this.hosts) this.mood(h, inp, dt);
+    this.strike(dt);
+    this.actHeld = inp.act;
+    if (!this.end && this.t >= C.round) this.finish('dawn');
+  }
+
+  private fly(inp: Input, dt: number) {
+    const f = facing(inp.yaw, inp.pitch), r = v(Math.cos(inp.yaw), 0, -Math.sin(inp.yaw));
+    let want = add(add(mul(f, inp.z), r, inp.x), v(0, 1, 0), inp.y);
+    const l = len(want);
+    if (l > 1) want = mul(want, 1 / l);
+    const boost = inp.boost && this.stamina > 0 && l > 0.1;
+    this.stamina = clamp(this.stamina + (boost ? -C.staminaUse : C.staminaRest) * dt, 0, 1);
+    want = add(mul(want, this.topSpeed * (boost ? C.boost : 1)), windAt(this.pos, this.t));
+    this.vel = add(this.vel, sub(want, this.vel), 1 - Math.exp(-C.response * dt));
+    this.move(dt);
+    if (inp.act && !this.actHeld) {
+      const hit = probe(this.pos);
+      if (hit.d <= C.landReach) this.land(hit);
+    }
+  }
+
+  /** 움직이고 표면에서 밀어낸다. 좁은 구석에서 밀어내기가 안 풀리면 직전 위치로 돌아간다 */
+  private move(dt: number) {
+    const from = this.pos;
+    this.pos = add(this.pos, this.vel, dt);
+    let d = distance(this.pos);
+    for (let i = 0; i < 4 && d < C.body; i++) {
+      const n = normal(this.pos);
+      this.pos = add(this.pos, n, C.body - d);
+      const into = dot(this.vel, n);
+      if (into < 0) this.vel = add(this.vel, n, -into);
+      d = distance(this.pos);
+    }
+    if (d < C.body * 0.5 && distance(from) > d) { this.pos = from; this.vel = mul(this.vel, 0.5); }
+  }
+
+  private land(hit: Hit) {
+    this.mode = 'sit';
+    this.sitT = 0;
+    this.vel = v();
+    this.stick();
+    this.on = probe(this.pos);
+    this.events.push({ type: 'land', hit: this.on ?? hit });
+  }
+  /** 지금 위치에서 가장 가까운 표면 위로 붙인다 */
+  private stick() {
+    for (let i = 0; i < 6; i++) {
+      this.up = normal(this.pos);
+      this.pos = add(this.pos, this.up, C.sitHeight - distance(this.pos));
+    }
+  }
+
+  private sit(inp: Input, dt: number) {
+    this.sitT += dt;
+    this.stamina = clamp(this.stamina + C.staminaSit * dt, 0, 1);
+    if (inp.jump) {
+      this.mode = 'fly';
+      this.vel = add(mul(this.up, C.jump * (1 - C.loadSlow * this.load)), facing(inp.yaw, 0), 20);
+      this.on = null; this.feeding = false; this.suck = 0; this.laying = 0;
+      this.events.push({ type: 'takeoff' });
+      return;
+    }
+    const ready = inp.act && this.sitT > C.settle;
+    if (!ready && (inp.x || inp.z)) {
+      const f = facing(inp.yaw, 0), r = v(Math.cos(inp.yaw), 0, -Math.sin(inp.yaw));
+      let w = add(mul(f, inp.z), r, inp.x);
+      // 벽에서는 앞이 위쪽이 된다
+      if (Math.abs(this.up.y) < 0.6) w = add(w, v(0, 1, 0), inp.z * -Math.sign(dot(f, this.up) || -1));
+      w = add(w, this.up, -dot(w, this.up));
+      if (len(w) > 0.05) this.pos = add(this.pos, norm(w), C.walk * dt);
+      this.stick();
+      this.on = probe(this.pos);
+    }
+    const on = this.on!, host = this.hosts.find((h) => h.def === on.host), zone = on.zone && ZONES[on.zone];
+    this.feeding = !!(ready && host && zone && zone.flow > 0 && host.left > 0 && this.blood < C.maxBlood);
+    if (this.feeding && host && zone) {
+      this.suck += dt;
+      const q = Math.min(zone.flow * dt, host.left, C.maxBlood - this.blood), before = this.blood;
+      this.blood += q; host.left -= q; host.taken += q;
+      if (before < C.eggBlood && this.blood >= C.eggBlood) this.events.push({ type: 'full' });
+      if (host.left <= 1e-6) { host.left = 0; this.events.push({ type: 'drained', host }); }
+      host.itch += zone.itch * (1 + C.itchRamp * this.suck) * (host.awake > 0 ? C.awakeItch : 1) * dt;
+      host.coolIn = C.itchCoolDelay;
+    } else this.suck = 0;
+
+    if (ready && on.look === 'water' && this.canLay) {
+      this.laying += dt;
+      if (this.laying >= C.layTime) {
+        const both = this.hosts.every((h) => h.taken >= 10);
+        this.eggs = Math.round(this.blood * C.eggsPerBlood * (both ? C.bothHostsBonus : 1));
+        this.finish('eggs');
+      }
+    } else this.laying = 0;
+  }
+
+  private mood(h: HostState, inp: Input, dt: number) {
+    const k = TEMPER[h.def.id], flying = this.mode === 'fly';
+    h.coolIn -= dt;
+    if (h.coolIn <= 0) h.itch = Math.max(0, h.itch - C.itchCool * dt);
+    const near = dist(this.pos, h.def.head);
+    if (flying && near < k.hearing) h.alert += k.annoy * (1 - near / k.hearing) * (inp.boost ? 2 : 1) * dt;
+    else h.alert = Math.max(0, h.alert - k.calm * dt);
+
+    const busy = this.strikes.some((s) => s.host === h);
+    if (h.itch >= 1 && !busy && this.on?.host === h.def) {
+      const limb = h.def.limbs.find((l) => l.guards.includes(this.on!.group!)) ?? h.def.limbs[0];
+      this.launch(h, limb, false);
+      h.itch = C.itchAfterStrike;
+      h.alert += k.strikeAlert;
+    }
+    if (h.awake <= 0 && h.alert >= 1) { h.awake = C.awakeFor; h.swatIn = 0.8; this.events.push({ type: 'wake', host: h }); }
+    if (h.awake > 0) {
+      const limb = h.def.limbs.filter((l) => l.reach > 0 && dist(l.from, this.pos) < l.reach).sort((a, b) => dist(a.from, this.pos) - dist(b.from, this.pos))[0];
+      if (flying && limb) {
+        h.awake = Math.max(h.awake, C.awakeFor * 0.6);
+        h.swatIn -= dt;
+        if (h.swatIn <= 0 && !busy) { this.launch(h, limb, true); h.swatIn = k.swatEvery; }
+      } else h.awake -= dt;
+      h.alert = 0.5;
+      if (h.awake <= 0) { h.awake = 0; h.alert = 0.3; this.events.push({ type: 'sleep', host: h }); }
+    }
+  }
+
+  private launch(host: HostState, limb: Limb, air: boolean) {
+    const s: Strike = { host, limb, target: { ...this.pos }, t: 0, warn: TEMPER[host.def.id].warn * (0.95 + this.rand() * 0.25), air, done: false };
+    this.strikes.push(s);
+    this.events.push({ type: 'warn', strike: s });
+  }
+
+  private strike(dt: number) {
+    for (const s of this.strikes) {
+      s.t += dt;
+      // 공중을 때릴 때는 마지막 0.3초 전까지 따라온다
+      if (s.air && s.t < s.warn - 0.3 && dist(this.pos, s.limb.from) < s.limb.reach) s.target = { ...this.pos };
+      if (s.done || s.t < s.warn) continue;
+      s.done = true;
+      const d = dist(this.pos, s.target), r = TEMPER[s.host.def.id].hitR;
+      this.events.push({ type: 'slap', strike: s, near: d < r * 3 });
+      if (d < r) { this.finish(s.host.def.id); return; }
+      if (d < r * 3 && this.mode === 'fly') this.vel = add(this.vel, norm(sub(this.pos, s.target)), 120 * (1 - d / (r * 3)));
+    }
+    this.strikes = this.strikes.filter((s) => s.t < s.warn + 0.7);
+  }
+
+  private finish(end: End) {
+    this.end = end;
+    this.feeding = false;
+    this.events.push({ type: 'end', won: end === 'eggs' });
+  }
+}
+export type { ZoneId };
