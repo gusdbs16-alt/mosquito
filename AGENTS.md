@@ -35,3 +35,4 @@
 | `node tests/play.mjs scenes` | 브라우저 시험의 일부만. `scenes`, `cast`(캐릭터), `bot`은 동시에 돌려도 되고 `fps`는 혼자 돌린다 |
 | `conda run -n cli python scripts/sheet.py [첫 숫자]` | 그림을 네 장씩 묶어 한눈에 보기 |
 | `npm run test:play` | 빌드한 게임을 설치된 Chrome으로 열어 키 입력과 봇 완주를 시험하고 그림을 `tmp/play/`에 저장 |
+| `git push` (main) | GitHub Actions가 `check`를 통과한 판만 https://gusdbs16-alt.github.io/mosquito/ 에 배포 |
