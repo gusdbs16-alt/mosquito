@@ -196,7 +196,7 @@ export interface PetDef {
 }
 export const PETS: Record<PetId, PetDef> = {
   many: { id: 'many', build: 'cat', at: { x: 141, y: 45.6, z: -114 }, yaw: -0.35, scale: 43, pose: 'loaf', neck: 0.1, head: [0.1, 0.15, 0.05], girth: 0.13, tom: [0, 0], fur: 1 },
-  jjabdam: { id: 'jjabdam', build: 'cat', at: { x: -150, y: 9, z: 34 }, yaw: 1.15, scale: 45, pose: 'side', neck: 0.15, head: [0.05, 0.25, -1.75], girth: 0.09, tom: [0.032, 0.22], fur: 1 },
+  jjabdam: { id: 'jjabdam', build: 'cat', at: { x: -153, y: 9, z: 30 }, yaw: 1.15, scale: 45, pose: 'side', neck: 0.42, head: [0.22, 0.05, -0.75], girth: 0.09, tom: [0.032, 0.22], fur: 1 },
   milk: { id: 'milk', build: 'dog', at: { x: 62, y: 0.8, z: 58 }, yaw: -1.25, scale: 47, pose: 'loaf', neck: 0.42, head: [-0.22, 0.1, 0.1], girth: 0, tom: [0, 0], fur: 1 },
   hoppang: { id: 'hoppang', build: 'bichon', at: { x: 116, y: 0.8, z: 92 }, yaw: -0.45, scale: 43, pose: 'loaf', neck: 0.36, head: [-0.2, -0.1, -0.08], girth: 0, tom: [0, 0], fur: 1.3 },
 };
@@ -205,14 +205,15 @@ export const PETS: Record<PetId, PetDef> = {
 export interface Joint { r: V3; s: number }
 export function petPose(d: PetDef): { hipY: number; joints: Joint[] } {
   const j: Joint[] = JOINTS.map(() => ({ r: [0, 0, 0], s: 1 })), loaf = d.pose === 'loaf';
-  if (loaf) j[B.spine].r = [0.05, 0, 0]; else j[B.hips].r = [0, 0, 2.05];
+  // 옆으로 누우면 기준 자세의 +x가 위, 배 쪽(-y)이 앞이 된다. x축 회전은 등을 마는 것, 다리의 z축 회전은 바닥으로 늘어뜨리는 것이다
+  if (loaf) j[B.spine].r = [0.05, 0, 0]; else { j[B.hips].r = [0, -0.6, 1.68]; j[B.spine].r = [0.52, 0, 0]; j[B.chest].r = [0.52, 0, 0]; }
   j[B.neck].r = [d.neck, 0, 0];
   for (let l = 0; l < 4; l++) {
     const front = l < 2, [u, m, f] = [0, 1, 2].map((q) => j[legBone(l, q)]);
     if (loaf) { u.r = [front ? 0.35 : 0, 0, 0]; m.r = [front ? -1.75 : 0.5, 0, 0]; f.r = [front ? 1.4 : 0, 0, front ? (l ? 0.5 : -0.5) : 0]; u.s = front ? 0.62 : 0.3; }
-    else { u.r = [front ? -0.45 : 0.3, 0, (l % 2 ? -1 : 1) * 0.1]; m.r = [front ? -0.9 : 0.5, 0, 0]; f.r = [front ? 0.9 : -0.2, 0, 0]; }
+    else { const top = l % 2 === 0; u.r = [front ? (top ? 0.1 : -0.35) : top ? -0.75 : -0.45, 0, top ? -0.42 : 0.02]; m.r = [front ? (top ? -1.0 : -0.6) : top ? 1.15 : 0.85, 0, 0]; f.r = [front ? 0.8 : -0.5, 0, top ? 0.25 : 0]; }
   }
-  for (let i = 0; i < TAIL_N; i++) j[B.tail + i].r = d.build !== 'cat' ? [(i ? 0.4 : 0.95) * 0.65, 0.12, 0] : loaf ? [i ? 0.12 : -0.55, 0.42, 0] : [i ? 0.05 : 0.1, 0.2, 0];
+  for (let i = 0; i < TAIL_N; i++) j[B.tail + i].r = d.build !== 'cat' ? [(i ? 0.4 : 0.95) * 0.65, 0.12, 0] : loaf ? [i ? 0.12 : -0.55, 0.42, 0] : [i ? -0.5 : -0.6, [0.75, 0.1, -0.45, -0.3, 0, 0][i], 0];
   return { hipY: loaf ? 0.275 : 0.245, joints: j };
 }
 

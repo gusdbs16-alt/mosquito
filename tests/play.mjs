@@ -49,7 +49,7 @@ try {
   for (const [id, mid, most] of gaps) ok(`${id}: 보이는 몸과 부딪히는 몸이 같다`, mid < 0.35 && most < 1.2, `가운데 ${mid.toFixed(2)}cm, 90% ${most.toFixed(2)}cm`);
   const cam = async (name, from, to, o = {}) => { await p.evaluate(([f, t, o]) => { const m = window.mosquito; m.view.free = [f, t]; m.sim.strikes.length = 0; Object.assign(m.sim, { mode: 'fly', pos: { x: 230, y: 240, z: 190 }, vel: { x: 0, y: 0, z: 0 } }); m.sim.hosts.forEach((h, i) => { h.alert = 0; h.awake = o.awake?.includes(i) ? 9 : 0; }); if (o.at) m.sim.pos = { x: o.at[0], y: o.at[1], z: o.at[2] }; }, [from, to, o]); await p.waitForTimeout(o.wait ?? 450); await shot(p, name); };
   await cam('20-human', [-95, 135, -30], [-150, 55, -130]); await cam('21-face', [-172, 100, -96], [-186, 66, -127]); await cam('22-face-side', [-150, 72, -92], [-187, 65, -126]); await cam('23-body', [-20, 130, -40], [-100, 48, -128]);
-  await cam('24-many', [120, 72, -52], [141, 60, -112]); await cam('25-jjabdam', [-100, 48, 78], [-150, 20, 34]); await cam('26-milk', [8, 34, 84], [60, 18, 58]); await cam('27-hoppang', [84, 36, 150], [114, 18, 92]);
+  await cam('24-many', [120, 72, -52], [141, 60, -112]); await cam('25-jjabdam', [-95, 45, 62], [-150, 14, 34]); await cam('26-milk', [8, 34, 84], [60, 18, 58]); await cam('27-hoppang', [84, 36, 150], [114, 18, 92]);
   await cam('28-dogs', [30, 60, 150], [90, 12, 72]); await cam('29-hand', [-90, 76, -62], [-112, 56, -92]); await cam('30-feet', [2, 74, -70], [-44, 54, -122]); await cam('32-toes', [4, 78, -128], [-40, 58, -120]);
   await cam('31-awake', [120, 72, -52], [141, 60, -112], { awake: [0, 1, 2, 3, 4], at: [120, 95, -60], wait: 900 }); await p.close();
   }
