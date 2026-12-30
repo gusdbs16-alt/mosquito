@@ -2,6 +2,7 @@ import { C, TEMPER, ZONES, ZoneId } from '../core/config';
 import { Input, Sim, idle } from '../core/sim';
 import { V3, add, dist, rng, v } from '../core/vec';
 import { HOSTS, sdGroup, zoneOf } from '../core/hosts';
+import { Pin, atRest, pin, pinned } from '../core/stage';
 import { WATER, distance, normal, probe } from '../core/world';
 
 /** 자리 바로 위에서 표면을 찾는다 */
@@ -13,12 +14,13 @@ export function above(s: V3, from = 175): V3 {
 /** 앉기 직전에 떠 있는 높이 */
 export const NEAR = 1.1;
 /** 앉을 자리: 표면의 점과 바깥 방향 */
-export interface Spot { p: V3; n: V3 }
+export interface Spot { p: V3; n: V3; pin?: Pin }
 const found = new Map<string, Spot>();
 /** 'human:arm:armL'(상대:자리:몸의 부분)처럼 부르면 날아가 앉기 좋은 곳을 찾는다. 사방에서 선을 쏘아 닿은 점 가운데 같은 자리가 가장 넓게 모인 곳 */
-export function spot(name: string): Spot {
-  const known = found.get(name);
-  if (known) return known;
+export function spot(name: string): Spot { return found.get(name) ?? atRest(() => search(name)); }
+/** 몸이 움직인 뒤의 자리 */
+export const live = (s: Spot): Spot => (s.pin ? { ...s, ...pinned(s.pin) } : s);
+function search(name: string): Spot {
   if (name === 'water') { const w = { p: above(v(WATER.x - 7, 0, WATER.z - 6)), n: v(0, 1, 0) }; found.set(name, w); return w; }
   const [id, zone, side] = name.split(':'), host = HOSTS.find((h) => h.id === id)!, r = rng(7), hits: Spot[] = [];
   for (const g of host.groups) {
@@ -32,11 +34,11 @@ export function spot(name: string): Spot {
       if (d > 0.06 || zoneOf(g, p) !== zone) continue;
       const n = normal(p), at = add(p, n, NEAR);
       if (distance(at) < 0.5) continue;
-      const s = new Sim(); s.pos = at; s.vel = v(); s.step({ ...idle(), act: true }); // 정말 그 자리에 앉게 되는지 본다
+      const s = new Sim(1, { calm: true }); s.pos = at; s.vel = v(); s.step({ ...idle(), act: true }); // 정말 그 자리에 앉게 되는지 본다
       if (s.on?.host !== host || s.on.zone !== zone) continue;
       let clear = true;
       for (let y = at.y; y < 170 && clear; ) { const e = distance(v(at.x, y, at.z)); clear = e > 0.7; y += Math.max(1, e * 0.9); }
-      if (clear) hits.push({ p, n });
+      if (clear) hits.push({ p, n, pin: pin(g, p, n) });
     }
   }
   if (!hits.length) throw new Error(`앉을 자리가 없음: ${name}`);
@@ -44,7 +46,7 @@ export function spot(name: string): Spot {
   found.set(name, best);
   return best;
 }
-export const SPOTS = ['human:arm:armL', 'human:calf:legL', 'human:neck', 'many:petEar', 'many:petNose', 'jjabdam:petBelly', 'milk:petNose', 'hoppang:petBack'];
+export const SPOTS = ['human:arm:armL', 'human:calf:legL', 'human:neck', 'many:petEar', 'many:petNose', 'jjabdam:petBelly', 'milk:petNose', 'hoppang:petBack', 'jjabdam:petPad'];
 
 /** 사람처럼 화면을 보고 치는 봇. 반응에 0.25초가 걸린다 */
 export class Bot {
@@ -60,7 +62,7 @@ export class Bot {
     inp.yaw = this.yaw;
     const threat = sim.strikes.some((s) => !s.done && dist(s.target, sim.pos) < TEMPER[s.host.def.id].hitR * 2);
     this.react = threat ? this.react + dt : 0;
-    const name = this.plan[0], at = spot(name), goal = add(at.p, at.n, NEAR);
+    const name = this.plan[0], at = live(spot(name)), goal = add(at.p, at.n, NEAR);
 
     if (sim.mode === 'sit') {
       if (this.react > 0.25) { inp.jump = true; this.away = 2.5; return inp; }
@@ -77,9 +79,9 @@ export class Bot {
     this.away -= dt;
     const p = sim.pos, flat = Math.hypot(goal.x - p.x, goal.z - p.z);
     if (this.away > 0) { inp.y = 1; return inp; }
-    const cruise = 172;
+    const cruise = 172, busy = at.pin?.g.pet && sim.night.walking(at.pin.g.pet.def.id); // 걷는 동물은 다시 누울 때까지 위에서 기다린다
     let to: V3;
-    if (flat > 2.5) to = p.y < cruise - 12 && flat > 25 ? v(p.x, cruise, p.z) : v(goal.x, cruise, goal.z);
+    if (flat > 2.5 || busy) to = p.y < cruise - 12 && flat > 25 ? v(p.x, cruise, p.z) : v(goal.x, cruise, goal.z);
     else to = v(goal.x, goal.y, goal.z);
     const d = v(to.x - p.x, to.y - p.y, to.z - p.z), l = Math.hypot(d.x, d.y, d.z) || 1, s = Math.min(1, l / 14);
     if (flat > 4) this.yaw = Math.atan2(-(goal.x - p.x), -(goal.z - p.z));

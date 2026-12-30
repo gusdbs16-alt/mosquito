@@ -4,11 +4,11 @@ import { sd } from '../core/sdf';
 import { v } from '../core/vec';
 
 const COLOR: Record<Skin, [number, number, number]> = {
-  skin: [0.87, 0.57, 0.42], lip: [0.74, 0.33, 0.3], hair: [0.105, 0.052, 0.032], cloth: [0.3, 0.47, 0.5], trim: [0.86, 0.82, 0.74],
+  skin: [0.96, 0.66, 0.47], lip: [0.74, 0.33, 0.3], hair: [0.2, 0.105, 0.062], cloth: [0.2, 0.36, 0.5], trim: [0.9, 0.84, 0.72],
   blanket: [0.66, 0.4, 0.24], sheet: [0.84, 0.79, 0.7],
 };
 /** 볼, 코끝, 귀에 도는 붉은 기 (머리 좌표계) */
-const BLUSH: [number, number, number, number, number][] = [[-5.8, -2.8, 9.4, 3.1, 0.8], [5.8, -2.8, 9.4, 3.1, 0.8], [0, -1.4, 13, 1.7, 0.6], [-11.6, 0, 0, 3, 0.55], [11.6, 0, 0, 3, 0.55]];
+const BLUSH: [number, number, number, number, number][] = [[-6.9, -3, 9, 2.7, 1.35], [6.9, -3, 9, 2.7, 1.35], [0, -1.2, 13.2, 1.7, 0.8], [-12.6, -1, 0, 3, 0.8], [12.6, -1, 0, 3, 0.8]];
 const WEIGHT: Record<Skin, [number, number, number]> = {
   skin: [1, 0, 0], lip: [1, 0, 0], hair: [0, 0, 1], cloth: [0, 1, 0], trim: [0, 1, 0], blanket: [0, 1, 0], sheet: [0, 1, 0],
 };

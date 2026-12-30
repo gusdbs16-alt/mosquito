@@ -4,8 +4,9 @@ import { add, v } from '../src/core/vec';
 import { SPOTS as NAMES, Spot, NEAR, spot } from '../src/dev/bot';
 import { distance } from '../src/core/world';
 
+const calm = (seed = 1) => new Sim(seed, { calm: true });
 const SPOTS: Record<string, Spot> = Object.fromEntries([...NAMES, 'water'].map((n) => [n, spot(n)]));
-const at = (x: number, y: number, z: number) => { const s = new Sim(); s.pos = v(x, y, z); s.vel = v(); return s; };
+const at = (x: number, y: number, z: number) => { const s = calm(); s.pos = v(x, y, z); s.vel = v(); return s; };
 test('6cm 밖에서는 앉지 못한다', () => {
   const { p: g } = SPOTS['human:arm:armL'];
   const far = at(g.x, g.y + 9, g.z); far.step({ ...idle(), act: true }); expect(far.mode).toBe('fly');

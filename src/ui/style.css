@@ -12,6 +12,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #top { position: absolute; left: 28px; top: 24px; }
 #clock { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
 #goal { margin-top: 4px; font-size: 16px; color: var(--ink); }
+#night { margin-top: 10px; font-size: 16px; font-weight: 600; color: var(--amber); }
 #hosts { position: absolute; right: 28px; top: 26px; display: grid; gap: 9px; }
 .host { width: 168px; font-size: 15px; display: grid; grid-template-columns: auto 1fr; row-gap: 5px; }
 .host span { text-align: right; color: var(--dim); }
@@ -29,8 +30,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   background: conic-gradient(var(--amber) calc(var(--p) * 1turn), rgb(236 230 216 / .22) 0); -webkit-mask: radial-gradient(closest-side, transparent 86%, #000 88%); mask: radial-gradient(closest-side, transparent 86%, #000 88%); }
 #ring[data-hot='1'] { background: conic-gradient(#e5483b calc(var(--p) * 1turn), rgb(236 230 216 / .22) 0); }
 #dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--ink); opacity: .8; }
-#prompt { position: absolute; left: 0; right: 0; top: calc(50% + 58px); text-align: center; font-size: 18px; }
-#note { position: absolute; left: 0; right: 0; bottom: 60px; text-align: center; font-size: 18px; opacity: 0; transition: opacity .3s; } #note.on { opacity: 1; }
+#prompt { position: absolute; left: 0; right: 0; top: calc(50% + 58px); width: fit-content; margin: 0 auto; padding: 5px 14px; border-radius: 6px; background: rgb(8 11 18 / .5); font-size: 18px; } #prompt:empty { display: none; }
+#note { position: absolute; left: 0; right: 0; bottom: 60px; width: fit-content; margin: 0 auto; padding: 5px 14px; border-radius: 6px; background: rgb(8 11 18 / .5); font-size: 18px; opacity: 0; transition: opacity .3s; } #note.on { opacity: 1; }
 kbd { font: inherit; font-size: .86em; font-weight: 600; padding: 2px 8px; margin-right: 8px; border-radius: 4px; background: var(--ink); color: #15171c; text-shadow: none; }
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 max(6vw, 32px); background: linear-gradient(90deg, rgb(8 11 18 / .9) 0, rgb(8 11 18 / .72) 38%, transparent 72%); }
 .screen > * { max-width: 440px; }

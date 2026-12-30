@@ -1,4 +1,5 @@
 import { C, ZONES } from '../core/config';
+import type { HappenId, Happening } from '../core/night';
 import type { End, HostState, Sim } from '../core/sim';
 import { probe } from '../core/world';
 
@@ -16,6 +17,19 @@ const RESULT: Record<End, [string, string]> = {
   dawn: ['날이 밝았다', '물가로 돌아가지 못했습니다. 피가 60을 넘으면 바로 돌아가도 됩니다.'],
 };
 
+/** [왼쪽 위에 남는 짧은 이름, 시작할 때 나오는 말]. ~는 동물 이름, ^는 '매니가' */
+const NIGHT: Record<HappenId, [string, string]> = {
+  snore: ['코 고는 소리', '사람이 코를 곱니다. 지금은 날개 소리를 잘 듣지 못합니다'],
+  turn: ['뒤척이는 사람', '사람이 뒤척입니다. 물린 자리를 긁을지도 모릅니다'],
+  phone: ['울리는 전화', '전화가 울립니다. 손이 협탁으로 올 테니 떨어지세요'],
+  gust: ['돌풍', '돌풍이 들이칩니다. 어디든 앉아서 버티세요'],
+  storm: ['비와 천둥', '비가 쏟아집니다. 날개 소리는 묻히지만 천둥에 동물들이 놀랍니다'],
+  car: ['자동차 불빛', '자동차 불빛이 지나갑니다. 빛에 들어가면 매니가 봅니다'],
+  coil: ['모기향', '모기향이 켜졌습니다. 협탁 둘레의 연기 속에서는 힘이 빠집니다'],
+  stroll: ['걸어 다니는 ~', '^ 일어났습니다. 위에 앉으면 타고 다닐 수 있습니다'],
+  dream: ['꿈꾸는 ~', '^ 꿈을 꿉니다. 곧 버둥거리니 떨어지세요'],
+};
+const named = (s: string, h: Happening, sim: Sim) => { const d = sim.hosts.find((q) => q.def.id === h.pet)?.def; return s.replace('~', d?.name ?? '').replace('^', d?.subject ?? ''); };
 const label = (h: HostState | undefined, z: string) => (h && h.def.id !== 'human' ? `${h.def.name}의 ${z}` : z);
 export class Hud {
   constructor(sim: Sim) { $('hosts').innerHTML = sim.hosts.map((h, i) => `<div class="host" id="host${i}"><b>${h.def.name}</b><span></span><div><i></i></div></div>`).join(''); }
@@ -24,6 +38,7 @@ export class Hud {
     const m = 120 + Math.floor((sim.t / C.round) * 210);
     set($('clock'), `오전 ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`);
     set($('goal'), sim.canLay ? '창가 책상의 화분 받침 물에 알을 낳으세요' : '피를 60까지 모으세요');
+    set($('night'), sim.night.now.map((h) => named(NIGHT[h.id][0], h, sim)).join(', '));
     const y = 162 - sim.load * 158; $('fill').setAttribute('y', String(y)); $('fill').setAttribute('height', String(162 - y));
     set($('blood'), String(Math.floor(sim.blood + 1e-6)));
     $('stamina').style.transform = `scaleX(${sim.stamina})`; $('stamina').parentElement!.classList.toggle('on', sim.stamina < 0.98);
@@ -52,7 +67,8 @@ export class Hud {
     if (sim.feeding) return on.itch > 0.7 ? '가려워합니다. 잠시 떼세요' : '';
     return on.itch > 0.35 ? '가라앉기를 기다리세요' : key('누르고 있기', `${label(on, z.name)}에서 빨기`);
   }
-  say(s: string) { set($('note'), s); this.note = 3.6; }
+  say(s: string, long = 3.6) { set($('note'), s); this.note = long; }
+  happen(h: Happening, sim: Sim) { this.say(named(NIGHT[h.id][1], h, sim), 5); }
   show(id: 'title' | 'pause' | 'result' | null) { for (const x of ['title', 'pause', 'result']) $(x).hidden = x !== id; document.body.classList.toggle('play', id === null); if (id !== 'result') document.body.classList.remove('dead'); }
   result(sim: Sim, best: number) {
     const [h, p] = RESULT[sim.end!]; set($('r-head'), h); set($('r-text'), p);

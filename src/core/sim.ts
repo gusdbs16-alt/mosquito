@@ -1,6 +1,8 @@
 import { C, HostId, TEMPER, ZONES, ZoneId } from './config';
 import { HOSTS, HostDef, Limb } from './hosts';
 import { V3, add, clamp, dist, dot, facing, len, mul, norm, rng, sub, v } from './vec';
+import { Happening, Night } from './night';
+import { Pin, pin, pinned, setStage } from './stage';
 import { Hit, SPAWN, distance, normal, probe, windAt } from './world';
 
 export interface Input {
@@ -15,7 +17,8 @@ export interface Strike { host: HostState; limb: Limb; target: V3; t: number; wa
 export interface HostState { def: HostDef; itch: number; alert: number; awake: number; left: number; taken: number; coolIn: number; swatIn: number }
 export type Event =
   | { type: 'land'; hit: Hit } | { type: 'takeoff' } | { type: 'warn'; strike: Strike } | { type: 'slap'; strike: Strike; near: boolean }
-  | { type: 'wake' | 'sleep' | 'drained'; host: HostState } | { type: 'full' } | { type: 'end'; won: boolean };
+  | { type: 'wake' | 'sleep' | 'drained'; host: HostState } | { type: 'full' } | { type: 'end'; won: boolean }
+  | { type: 'happen'; h: Happening } | { type: 'thunder' } | { type: 'toss'; host: HostDef };
 export type End = 'eggs' | HostId | 'dawn';
 
 export class Sim {
@@ -39,7 +42,12 @@ export class Sim {
   private rand: () => number;
   private actHeld = false;
 
-  constructor(seed = 1) { this.rand = rng(seed); }
+  readonly night: Night;
+  /** 사람이 마지막으로 물린 자리 */
+  private bite: Pin | null = null;
+
+  /** calm: 밤에 아무 일도 일어나지 않는다 (규칙 하나씩 시험할 때) */
+  constructor(seed = 1, o: { calm?: boolean } = {}) { this.rand = rng(seed); this.night = new Night(seed, o.calm); }
 
   get load() { return this.blood / C.maxBlood; }
   get topSpeed() { return C.speed * (1 - C.loadSlow * this.load); }
@@ -50,6 +58,12 @@ export class Sim {
   step(inp: Input, dt = C.dt) {
     if (this.end) return;
     this.t += dt;
+    // 몸이 움직이면 앉은 모기도 함께 움직인다
+    setStage(this.night.stage);
+    const on = this.mode === 'sit' ? this.on : null, hold = on?.host && this.night.moves(on.host.id, on.group) ? pin(on.host.groups.find((g) => g.id === on.group)!, this.pos, this.up) : null;
+    this.night.step(this, dt);
+    setStage(this.night.stage);
+    if (hold && this.mode === 'sit') this.ride(hold);
     if (this.mode === 'fly') this.fly(inp, dt); else this.sit(inp, dt);
     for (const h of this.hosts) this.mood(h, inp, dt);
     this.strike(dt);
@@ -64,7 +78,7 @@ export class Sim {
     if (l > 1) want = mul(want, 1 / l);
     const boost = inp.boost && this.stamina > 0 && l > 0.1;
     this.stamina = clamp(this.stamina + (boost ? -C.staminaUse : C.staminaRest) * dt, 0, 1);
-    want = add(mul(want, this.topSpeed * (boost ? C.boost : 1)), windAt(this.pos, this.t));
+    want = add(mul(want, this.topSpeed * (boost ? C.boost : 1) * (1 - C.hazeSlow * this.night.haze(this.pos))), add(windAt(this.pos, this.t), this.night.gust(this.pos)));
     this.vel = add(this.vel, sub(want, this.vel), 1 - Math.exp(-C.response * dt));
     this.move(dt);
     if (inp.act && !this.actHeld) {
@@ -86,7 +100,35 @@ export class Sim {
       d = distance(this.pos);
     }
     if (d < C.body * 0.5 && distance(from) > d) { this.pos = from; this.vel = mul(this.vel, 0.5); }
+    if (this.night.now.length && distance(this.pos) < C.body * 0.3) this.escape();
   }
+  /** 움직이는 몸과 가구 사이에 끼면 빠져나온다 */
+  private escape() {
+    for (let i = 0; i < 40; i++) { const d = distance(this.pos); if (d >= C.body) return; this.pos = add(this.pos, normal(this.pos), Math.max(0.1, C.body - d)); }
+    for (let i = 0; i < 400 && distance(this.pos) < C.body; i++) this.pos = add(this.pos, v(0, 1, 0), 0.5);
+  }
+  /** 움직이는 몸에 앉은 채 따라간다. 바닥이나 베개에 눌리면 떨어져 나온다 */
+  private ride(hold: Pin) {
+    this.pos = pinned(hold).p;
+    if (distance(this.pos) < 0.05) { this.toss(); return; }
+    this.stick();
+    if (distance(this.pos) < 0.05) { this.toss(); return; }
+    this.on = probe(this.pos);
+  }
+  /** 몸을 털어 모기를 날려 보낸다 */
+  toss() {
+    if (this.mode !== 'sit') return;
+    const host = this.on?.host; this.escape();
+    this.mode = 'fly'; this.vel = add(mul(this.up, 90), v(0, 60, 0)); this.on = null; this.feeding = false; this.suck = 0; this.laying = 0;
+    if (host) this.events.push({ type: 'toss', host });
+  }
+  /** 물린 자리를 긁는다. 물린 적이 없으면 배를 긁는다 */
+  scratch(h: HostState) {
+    const p = this.bite ? pinned(this.bite).p : v(-122, 73, -122), g = this.bite?.g.id ?? 'blanket', limb = h.def.limbs.find((l) => l.guards.includes(g)) ?? h.def.limbs[0];
+    this.launch(h, limb, false, p);
+  }
+  /** 팔을 뻗어 물건을 짚는다 */
+  reach(h: HostState, limb: string, p: V3) { this.launch(h, h.def.limbs.find((l) => l.id === limb)!, false, v(p.x, p.y + 1, p.z)); }
 
   private land(hit: Hit) {
     this.mode = 'sit';
@@ -129,7 +171,8 @@ export class Sim {
     this.feeding = !!(ready && host && zone && zone.flow > 0 && host.left > 0 && this.blood < C.maxBlood);
     if (this.feeding && host && zone) {
       this.suck += dt;
-      const q = Math.min(zone.flow * dt, host.left, C.maxBlood - this.blood), before = this.blood;
+      if (host.def.id === 'human' && this.suck <= dt * 1.5) this.bite = pin(host.def.groups.find((g) => g.id === on.group)!, this.pos, this.up);
+      const q = Math.min(zone.flow * (1 - C.hazeSlow * this.night.haze(this.pos)) * dt, host.left, C.maxBlood - this.blood), before = this.blood;
       this.blood += q; host.left -= q; host.taken += q;
       if (before < C.eggBlood && this.blood >= C.eggBlood) this.events.push({ type: 'full' });
       if (host.left <= 1e-6) { host.left = 0; this.events.push({ type: 'drained', host }); }
@@ -151,7 +194,8 @@ export class Sim {
     h.coolIn -= dt;
     if (h.coolIn <= 0) h.itch = Math.max(0, h.itch - C.itchCool * dt);
     const near = dist(this.pos, h.def.head);
-    if (flying && near < k.hearing) h.alert += k.annoy * (1 - near / k.hearing) * (inp.boost ? 2 : 1) * dt;
+    const hear = k.hearing * this.night.hearing(h.def.id);
+    if (flying && near < hear) h.alert += k.annoy * (1 - near / hear) * (inp.boost ? 2 : 1) * dt;
     else h.alert = Math.max(0, h.alert - k.calm * dt);
 
     const busy = this.strikes.some((s) => s.host === h);
@@ -174,8 +218,8 @@ export class Sim {
     }
   }
 
-  private launch(host: HostState, limb: Limb, air: boolean) {
-    const s: Strike = { host, limb, target: { ...this.pos }, t: 0, warn: TEMPER[host.def.id].warn * (0.95 + this.rand() * 0.25), air, done: false };
+  private launch(host: HostState, limb: Limb, air: boolean, target = this.pos) {
+    const s: Strike = { host, limb, target: { ...target }, t: 0, warn: TEMPER[host.def.id].warn * (0.95 + this.rand() * 0.25), air, done: false };
     this.strikes.push(s);
     this.events.push({ type: 'warn', strike: s });
   }
@@ -185,6 +229,8 @@ export class Sim {
       s.t += dt;
       // 공중을 때릴 때는 마지막 0.3초 전까지 따라온다
       if (s.air && s.t < s.warn - 0.3 && dist(this.pos, s.limb.from) < s.limb.reach) s.target = { ...this.pos };
+      // 움직이는 몸을 타고 있으면 몸과 함께 옮겨 간 자리를 때린다
+      if (!s.air && !s.done && this.on?.host === s.host.def && this.night.moves(s.host.def.id, this.on.group) && dist(this.pos, s.target) < 12) s.target = { ...this.pos };
       if (s.done || s.t < s.warn) continue;
       s.done = true;
       const d = dist(this.pos, s.target), r = TEMPER[s.host.def.id].hitR;

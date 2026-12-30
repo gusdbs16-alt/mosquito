@@ -4,8 +4,9 @@ import { Sim, idle } from '../src/core/sim';
 import { add, v } from '../src/core/vec';
 import { SPOTS, Spot, NEAR, spot } from '../src/dev/bot';
 
+const calm = (seed = 1) => new Sim(seed, { calm: true });
 const sitOn = ({ p, n }: Spot) => {
-  const s = new Sim(); s.pos = add(p, n, NEAR); s.vel = v();
+  const s = calm(); s.pos = add(p, n, NEAR); s.vel = v();
   s.step({ ...idle(), act: true });
   return s;
 };

@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { FAN, LAMP, Look, ROOM, SOLIDS, SPAWN, WATER, WINDOW, fanDir } from '../core/world';
+import type { Sim } from '../core/sim';
+import { carSpot } from '../core/night';
+import { COIL, FAN, LAMP, Look, PHONE, ROOM, SOLIDS, SPAWN, WATER, WINDOW, fanDir } from '../core/world';
 import { rng } from '../core/vec';
 import { mat } from './detail';
+import { Weather } from './weather';
 
 const canvas = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) => {
   const e = document.createElement('canvas'); e.width = w; e.height = h; draw(e.getContext('2d')!);
@@ -20,6 +23,11 @@ export class Room {
   private hemi = new THREE.HemisphereLight(0xa2adc6, 0x6a6462, 2);
   private sky: THREE.MeshBasicMaterial;
   private lampOn = 0;
+  private curtains: THREE.Group[] = [];
+  private weather = new Weather();
+  private screen!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private ember!: THREE.MeshBasicMaterial;
+  private flashing = 0;
 
   constructor() {
     const M: Record<Look, THREE.MeshStandardMaterial> = {
@@ -50,7 +58,7 @@ export class Room {
     this.shell(M.wall);
     this.window();
     this.makeFan(M.plastic, M.metal);
-    this.props();
+    this.props(); this.root.add(this.weather.root);
 
     this.moon.position.set(430, 285, -150); this.moon.target.position.set(-40, 40, -90); this.moon.castShadow = true;
     const c = this.moon.shadow.camera; c.left = -380; c.right = 380; c.top = 370; c.bottom = -370; c.near = 20; c.far = 1000;
@@ -102,7 +110,7 @@ export class Room {
     for (const [z0, dir] of [[W.z0 - 22, 1], [W.z1 + 22, -1]]) {
       const g = new THREE.PlaneGeometry(34, 165, 90, 1), p = g.getAttribute('position');
       for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 0.95) * 2.1); g.computeVertexNormals();
-      const m = this.add(g, cloth, ROOM.x - 5, 141, z0 + dir * 8); m.rotation.y = -Math.PI / 2;
+      const m = this.add(g, cloth, 0, -84, 0), top = new THREE.Group(); m.rotation.y = -Math.PI / 2; top.position.set(ROOM.x - 5, 225, z0 + dir * 8); top.add(m); this.root.add(top); this.curtains.push(top);
     }
     const rod = this.add(new THREE.CylinderGeometry(1, 1, 190, 12), mat('plain', { color: 0x6d6557, metalness: 0.6, roughness: 0.4 }), ROOM.x - 5, 225, (W.z0 + W.z1) / 2); rod.rotation.x = Math.PI / 2;
   }
@@ -130,19 +138,39 @@ export class Room {
     this.add(B(4, 6, 1.5), new THREE.MeshBasicMaterial({ color: 0xffb873 }), 168, 24, 198.6, false);
     this.add(B(1, 188, 0.6), mat('plain', { color: 0x17100c }), -190, 100, 129.8, false);
     for (const x of [-194, -186]) this.add(B(1.2, 16, 2), mat('plain', { color: 0xb59a5a, metalness: 0.8, roughness: 0.3 }), x, 100, 129, false);
-    const clock = this.add(new THREE.PlaneGeometry(5, 11), new THREE.MeshBasicMaterial({ color: 0x24303d }), -202, 51.75, -30, false); clock.rotation.x = -Math.PI / 2;
+    this.screen = this.add(new THREE.PlaneGeometry(6.2, 13), new THREE.MeshBasicMaterial({ color: 0x24303d }), PHONE.x, PHONE.y + 0.56, PHONE.z, false) as typeof this.screen; this.screen.rotation.x = -Math.PI / 2;
+    // 접시 위에 돌돌 말린 모기향
+    const roll = new THREE.CatmullRomCurve3(Array.from({ length: 60 }, (_, i) => { const a = i * 0.32, q = 0.5 + i * 0.058; return new THREE.Vector3(Math.cos(a) * q, 0, Math.sin(a) * q); }));
+    this.add(new THREE.TubeGeometry(roll, 200, 0.24, 6), mat('plain', { color: 0x4d7a45, roughness: 0.9 }), COIL.x, COIL.y + 0.5, COIL.z);
+    const tip = roll.getPoint(1); this.ember = new THREE.MeshBasicMaterial({ color: 0x2c3a26 }); this.add(new THREE.SphereGeometry(0.32, 12, 8), this.ember, COIL.x + tip.x, COIL.y + 0.5, COIL.z + tip.z, false);
     // 침대 옆 슬리퍼
     for (const x of [-60, -48]) { const s = this.add(new THREE.CapsuleGeometry(4.4, 15, 6, 16), mat('cloth', { color: 0x59636e }), x, 1.6, -48); s.rotation.set(Math.PI / 2, 0, x === -48 ? 0.18 : 0); s.scale.z = 0.36; }
     void WATER;
   }
 
+  get glow() { return this.moon.intensity; }
+  flash() { this.flashing = 1; }
   /** dawn: 0(한밤) ~ 1(해 뜰 때), lit: 사람이 깨어 불을 켰는가 */
-  update(t: number, dt: number, dawn: number, lit: boolean, sense: number) {
+  update(sim: Sim, dt: number, dawn: number, lit: boolean, sense: number) {
+    const t = sim.t, N = sim.night;
     const d = fanDir(t); this.fan.lookAt(FAN.x + d.x, FAN.y + d.y, FAN.z + d.z); this.blades.rotation.z = t * 23;
     this.lampOn += ((lit ? 1 : 0) - this.lampOn) * Math.min(1, dt * (lit ? 14 : 3));
     this.lamp.intensity = 26000 * this.lampOn; this.shade.emissiveIntensity = 1.6 * this.lampOn;
+    this.lamp.position.set(LAMP.x, LAMP.y + 4, LAMP.z); this.lamp.color.setHex(0xffc98a);
+    // 등이 꺼져 있을 때는 같은 불빛을 전화와 자동차가 빌려 쓴다 (빛의 수를 늘리면 느려진다)
+    const car = N.get('car'), phone = N.get('phone'), ring = phone && phone.t < 5.2 ? 0.5 + 0.5 * Math.sign(Math.sin(phone.t * 9)) : 0;
+    this.screen.material.color.setHex(ring ? 0xbfe4ff : 0x24303d); this.screen.position.x = PHONE.x + (phone ? Math.sin(t * 90) * 0.12 * ring : 0);
+    if (this.lampOn < 0.05) {
+      if (car) { const p = carSpot(car.t); this.lamp.position.set(p.x + 45, p.y + 10, p.z); this.lamp.color.setHex(0xfff1d0); this.lamp.intensity = 15000 * Math.sin((Math.PI * car.t) / car.dur); }
+      else if (phone) { this.lamp.position.set(PHONE.x, PHONE.y + 16, PHONE.z); this.lamp.color.setHex(0x9fd0ff); this.lamp.intensity = 5200 * ring; }
+    }
+    const coil = N.get('coil'); this.ember.color.setHex(coil ? 0xff6a2a : 0x2c3a26);
+    const gust = N.get('gust'), blow = gust ? Math.sin((Math.PI * gust.t) / gust.dur) : 0;
+    this.curtains.forEach((c, i) => { c.rotation.z = -blow * (0.62 + 0.12 * Math.sin(t * 9 + i)) + 0.012 * Math.sin(t * 0.9 + i * 2); c.rotation.x = blow * 0.1 * Math.sin(t * 7 + i * 2); });
+    this.weather.update(sim, dt);
+    this.flashing = Math.max(0, this.flashing - dt * 2.4); const storm = N.get('storm'), cloud = storm ? Math.min(1, storm.t / 2, (storm.dur - storm.t) / 2) : 0, fl = this.flashing * (Math.cos((1 - this.flashing) * 26) > -0.3 ? 1 : 0.2);
     const k = dawn * dawn * dawn;
-    this.sky.color.setRGB(1 + k * 1.6, 1 + k * 0.9, 1 + k * 0.7);
-    this.moon.color.setRGB(0.66 + k * 0.34, 0.77 + k * 0.02, 1 - k * 0.4); this.moon.intensity = 4.2 + k * 1.2; this.hemi.intensity = (2 + k * 1.4 + this.lampOn * 0.6) * (1 - sense * 0.6);
+    const sky = (1 - cloud * 0.55) * (1 + fl * 9); this.sky.color.setRGB((1 + k * 1.6) * sky, (1 + k * 0.9) * sky, (1 + k * 0.7) * sky);
+    this.moon.color.setRGB(0.66 + k * 0.34, 0.77 + k * 0.02, 1 - k * 0.4); this.moon.intensity = (4.2 + k * 1.2) * (1 - cloud * 0.7) + fl * 22; this.hemi.intensity = (2 + k * 1.4 + this.lampOn * 0.6 + fl * 7) * (1 - sense * 0.6);
   }
 }

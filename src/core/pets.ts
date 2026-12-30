@@ -203,7 +203,12 @@ export const PETS: Record<PetId, PetDef> = {
 
 /** 뼈마다의 회전(XYZ 오일러), 배율. 화면의 뼈대도 이 값을 그대로 쓴다 */
 export interface Joint { r: V3; s: number }
-export function petPose(d: PetDef): { hipY: number; joints: Joint[] } {
+/** 지금 있는 곳과 자세. lie: 1 누움 ~ 0 일어섬, go: 걷는 정도, phase: 걸음의 위상, dream: 꿈꾸며 버둥거리는 정도, look: 모기를 보느라 고개를 더 돌린 각도 [끄덕, 옆]. 바꾸면 rev를 올린다 */
+export interface PetState { at: P3; yaw: number; lie: number; go: number; phase: number; dream: number; look: [number, number]; rev: number }
+export const petRest = (d: PetDef): PetState => ({ at: { ...d.at }, yaw: d.yaw, lie: 1, go: 0, phase: 0, dream: 0, look: [0, 0], rev: 0 });
+export interface Pose { hipY: number; joints: Joint[]; head: V3 }
+type Body = Omit<Pose, 'head'>;
+function lying(d: PetDef): Body {
   const j: Joint[] = JOINTS.map(() => ({ r: [0, 0, 0], s: 1 })), loaf = d.pose === 'loaf';
   // 옆으로 누우면 기준 자세의 +x가 위, 배 쪽(-y)이 앞이 된다. x축 회전은 등을 마는 것, 다리의 z축 회전은 바닥으로 늘어뜨리는 것이다
   if (loaf) j[B.spine].r = [0.05, 0, 0]; else { j[B.hips].r = [0, -0.6, 1.68]; j[B.spine].r = [0.52, 0, 0]; j[B.chest].r = [0.52, 0, 0]; }
@@ -216,6 +221,28 @@ export function petPose(d: PetDef): { hipY: number; joints: Joint[] } {
   for (let i = 0; i < TAIL_N; i++) j[B.tail + i].r = d.build !== 'cat' ? [(i ? 0.4 : 0.95) * 0.65, 0.12, 0] : loaf ? [i ? 0.12 : -0.55, 0.42, 0] : [i ? -0.5 : -0.6, [0.75, 0.1, -0.45, -0.3, 0, 0][i], 0];
   return { hipY: loaf ? 0.275 : 0.245, joints: j };
 }
+/** 네 발로 서서 걷는 자세. 걸음은 94의 살금살금 걷기와 같다 */
+function standing(d: PetDef, go: number, ph: number): Body {
+  const j: Joint[] = JOINTS.map(() => ({ r: [0, 0, 0], s: 1 })), crouch = go * 0.055, w = Math.sin(ph) * go, off = [0, Math.PI, Math.PI * 1.5, Math.PI * 0.5];
+  j[B.hips].r = [0, w * 0.05, w * 0.04]; j[B.spine].r = [0, -w * 0.05, 0]; j[B.chest].r = [0, -w * 0.06, 0]; j[B.neck].r = [0.16 * go, 0, 0];
+  for (let l = 0; l < 4; l++) {
+    const front = l < 2, p = ph + off[l], sw = Math.sin(p) * go * 0.42, bend = Math.max(0, Math.cos(p)) * go * 0.75 + crouch * 5, [u, m, f] = [0, 1, 2].map((q) => j[legBone(l, q)]);
+    u.r = [-sw + (front ? 0.3 : -0.4) * bend, 0, 0]; m.r = [(front ? -0.85 : 0.9) * bend, 0, 0]; f.r = [sw * 0.5 + (front ? 0.45 : -0.5) * bend, 0, 0];
+  }
+  for (let i = 0; i < TAIL_N; i++) j[B.tail + i].r = d.build !== 'cat' ? [i ? 0.4 : 0.95, 0, 0] : [lerp(0.2, 0.07, go) * (i < 2 ? 1.4 : 1), 0, 0];
+  return { hipY: 0.5 - crouch + Math.sin(ph * 2) * 0.008 * go, joints: j };
+}
+export function petPose(d: PetDef, s: PetState): Pose {
+  const L = lying(d), head: V3 = [d.head[0] * s.lie + s.look[0], d.head[1] * s.lie + s.look[1], d.head[2] * s.lie];
+  if (s.dream > 0) { // 꿈속에서 달린다
+    for (let l = 0; l < 4; l++) { const k = Math.sin(s.phase + l * 1.9) * s.dream; j3(L, legBone(l, 0), 0.22 * k); j3(L, legBone(l, 1), -0.3 * k); }
+    j3(L, B.neck, 0.05 * Math.sin(s.phase * 0.7) * s.dream); j3(L, B.spine, 0.03 * Math.sin(s.phase * 1.3) * s.dream);
+  }
+  if (s.lie >= 1) return { ...L, head };
+  const S = standing(d, s.go, s.phase), t = smoothstep(0, 1, s.lie);
+  return { hipY: lerp(S.hipY, L.hipY, t), joints: S.joints.map((q, i) => ({ r: q.r.map((c, k) => lerp(c, L.joints[i].r[k], t)) as V3, s: lerp(q.s, L.joints[i].s, t) })), head };
+}
+const j3 = (p: Body, b: number, x: number) => { const r = p.joints[b].r; p.joints[b].r = [r[0] + x, r[1], r[2]]; };
 
 /** 털 길이(껍질 높이에 곱하는 값). 화면과 부딪히는 몸이 함께 쓴다 */
 export function bodyFur(d: PetDef, x: number, y: number, z: number): number {
@@ -251,15 +278,17 @@ const euler = ([x, y, z]: V3): number[] => {
 };
 const chain = (p: Xf, t: V3, r: V3, s: number): Xf => ({ m: mulM(p.m, euler(r)), t: app(p, t), s: p.s * s });
 
-export interface PetBody { /** 작은 자리가 있는 곳 */ hints(z: ZoneId): P3[]; sd(p: P3): number; zone(p: P3): ZoneId; box: Box3; head: P3; mouth: P3; shoulder: [P3, P3]; def: PetDef }
+/** 몸에 붙은 자리. bone이 -1이면 머리 */
+export interface Anchor { bone: number; q: V3 }
+export interface PetBody {
+  /** 작은 자리가 있는 곳 */ hints(z: ZoneId): P3[]; sd(p: P3): number; zone(p: P3): ZoneId; def: PetDef;
+  /** 자리를 옮긴다. box, head, mouth, shoulder는 같은 객체의 값만 바뀐다 */ place(s: PetState): void; pose: Pose; state: PetState;
+  anchor(p: P3): Anchor; at(a: Anchor): P3; local(bone: number, p: P3): V3; /** 이 점을 보려면 돌릴 각도 */ gaze(p: P3): [number, number];
+  box: Box3; head: P3; mouth: P3; shoulder: [P3, P3];
+}
 export function petBody(d: PetDef): PetBody {
-  const J = joints(d.build), P = prims(d.build), pose = petPose(d), root: Xf = { m: euler([0, d.yaw, 0]), t: [d.at.x, d.at.y, d.at.z], s: d.scale };
-  const X: Xf[] = [];
-  J.forEach((j, i) => {
-    const o = j.parent < 0 ? j.p : (j.p.map((c, k) => c - J[j.parent].p[k]) as V3), local: V3 = j.parent < 0 ? [o[0], pose.hipY, o[2]] : o;
-    X[i] = chain(j.parent < 0 ? root : X[j.parent], local, pose.joints[i].r, pose.joints[i].s);
-  });
-  const H = chain(X[B.neck], [0, 0.2, 0.13], d.head, 1), S = d.scale;
+  const J = joints(d.build), P = prims(d.build), S = d.scale;
+  const X: Xf[] = []; let H!: Xf, pose!: Pose;
   const face = d.build === 'cat' ? headSdf() : d.build === 'dog' ? dogHeadSdf() : bichonHeadSdf();
   const [mid, cheek] = d.tom, dz = d.build === 'dog' ? MILK_FACE.dz : HOP_FACE.dz, big = d.build === 'dog' ? MILK_FACE.nose : HOP_FACE.nose;
   const nose = (x: number, y: number, z: number) => (d.build === 'cat' ? ball(x, y + mid, z, 0, -0.031, 0.21, 0.021, 0.015, 0.012) : ball(x, y, z, 0, -0.024, 0.262 + dz, 0.0335 * big, 0.0254 * big, 0.0223 * big));
@@ -283,17 +312,36 @@ export function petBody(d: PetDef): PetBody {
   };
   const arr = (p: P3): V3 => [p.x, p.y, p.z], obj = (p: V3): P3 => ({ x: p[0], y: p[1], z: p[2] });
   const lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity };
+  const spots = { head: obj([0, 0, 0]), mouth: obj([0, 0, 0]), shoulder: [obj([0, 0, 0]), obj([0, 0, 0])] as [P3, P3] };
   const grow = (c: V3, r: number) => (['x', 'y', 'z'] as const).forEach((k, i) => { lo[k] = Math.min(lo[k], c[i] - r); hi[k] = Math.max(hi[k], c[i] + r); });
-  for (const c of P) for (const [e, r] of [[c.a, c.ra], [c.b, c.rb]] as const) grow(app(X[c.bone], e.map((q, k) => q - J[c.bone].p[k]) as V3), (r * 1.15 + 0.08) * X[c.bone].s);
-  grow(app(H, [0, 0.02, 0]), 0.42 * S);
+  const place = (s: PetState) => {
+    pose = petPose(d, s);
+    const root: Xf = { m: euler([0, s.yaw, 0]), t: arr(s.at), s: S };
+    J.forEach((j, i) => {
+      const o = j.parent < 0 ? j.p : (j.p.map((c, k) => c - J[j.parent].p[k]) as V3), local: V3 = j.parent < 0 ? [o[0], pose.hipY, o[2]] : o;
+      X[i] = chain(j.parent < 0 ? root : X[j.parent], local, pose.joints[i].r, pose.joints[i].s);
+    });
+    H = chain(X[B.neck], [0, 0.2, 0.13], pose.head, 1);
+    lo.x = lo.y = lo.z = Infinity; hi.x = hi.y = hi.z = -Infinity;
+    for (const c of P) for (const [e, r] of [[c.a, c.ra], [c.b, c.rb]] as const) grow(app(X[c.bone], e.map((q, k) => q - J[c.bone].p[k]) as V3), (r * 1.15 + 0.08) * X[c.bone].s);
+    grow(app(H, [0, 0.02, 0]), 0.42 * S);
+    Object.assign(spots.head, obj(app(H, [0, 0, 0]))); Object.assign(spots.mouth, obj(app(H, [0, -0.08, 0.32])));
+    spots.shoulder.forEach((o, l) => Object.assign(o, obj(app(X[B.chest], [(l ? -1 : 1) * 0.13, -0.02, 0.09]))));
+  };
+  const rest0 = petRest(d); place(rest0);
+  let state = rest0, rev = 0;
 
   return {
-    def: d, box: { lo, hi }, head: obj(app(H, [0, 0, 0])), mouth: obj(app(H, [0, -0.08, 0.32])),
-    hints: (z) => (z === 'petNose' ? [[0, -0.03 - mid, d.build === 'cat' ? 0.21 : 0.27]] : z === 'petEar' ? [[-0.165, 0.17, 0.01], [0.165, 0.17, 0.01]] : []).map((q) => obj(app(H, q as V3))),
-    shoulder: [0, 1].map((l) => obj(app(X[B.chest], [(l ? -1 : 1) * 0.13, -0.02, 0.09]))) as [P3, P3],
-    sd(p) {
+    def: d, box: { lo, hi }, ...spots, get pose() { return pose; }, get state() { return state; },
+    place(s) { if (s === state && s.rev === rev) return; state = s; rev = s.rev; place(s); },
+    anchor(p) { const w = arr(p), b = body(w), h = inv(H, w); return near(skull, h[0], h[1], h[2]) < b.d ? { bone: -1, q: h } : { bone: b.bone, q: inv(X[b.bone], w) }; },
+    at: (a) => obj(app(a.bone < 0 ? H : X[a.bone], a.q)), gaze(p) { const q = inv(X[B.neck], arr(p)), x = q[0], y = q[1] - 0.2, z = q[2] - 0.13; return [clamp(-Math.atan2(y, Math.hypot(x, z)), -0.45, 0.3) - d.head[0] * state.lie, clamp(Math.atan2(x, z), -0.6, 0.6) - d.head[1] * state.lie]; },
+    local: (b, p) => inv(b < 0 ? H : X[b], arr(p)),
+    hints: (z) => (z === 'petNose' ? [[0, -0.03 - mid, d.build === 'cat' ? 0.21 : 0.27]] : z === 'petEar' ? [[-0.165, 0.17, 0.01], [0.165, 0.17, 0.01]] : []).map((q) => obj(app(H, q as V3)))
+      .concat(z === 'petPad' ? [0, 1, 2, 3].map((l) => obj(app(X[legBone(l, 2)], [0, -0.06, 0.03]))) : []),
+    sd(p) { // 몸을 말면 이어 붙인 곳이 겹쳐 조금 부푼다. 그만큼 줄인다
       const w = arr(p), b = body(w), h = inv(H, w), n = near(nose, h[0], h[1], h[2]);
-      let v = b.d - 0.6 * FUR.body(d.build) * bodyFur(d, b.q[0], b.q[1], b.q[2]);
+      let v = b.d + (d.pose === 'side' ? 0.004 : 0) - 0.6 * FUR.body(d.build) * bodyFur(d, b.q[0], b.q[1], b.q[2]);
       const hd = near(skull, h[0], h[1], h[2]) - 0.6 * FUR.head(d.build) * headFur(d, h[0], h[1], h[2], pinkAt(d, h));
       v = Math.min(v, hd, n);
       return v * S;
@@ -303,7 +351,7 @@ export function petBody(d: PetDef): PetBody {
       if (nose(h[0], h[1], h[2]) < 0.02) return 'petNose';
       if (skull(h[0], h[1], h[2]) < b.d) return pinkAt(d, h) > 0.12 ? 'petEar' : 'fur';
       const [x, y, z] = b.q;
-      if (b.bone >= B.leg && b.bone < B.leg + 6 && y < 0.13) return 'petPaw';
+      if (b.bone >= B.leg && y < 0.13) return y < 0.03 ? 'petPad' : 'petPaw';
       if (d.build === 'dog' && knit(x, y, z) > 0 && b.bone < B.tail) return 'knit';
       if (d.build === 'bichon' && clipped(x, y, z) > 0.55 && b.bone < 3) return 'petBack';
       if (d.pose === 'side' && b.bone < 3 && y < 0.38 && Math.abs(x) < 0.15) return 'petBelly';

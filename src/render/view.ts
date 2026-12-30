@@ -16,6 +16,8 @@ export class View {
   third = false;
   /** 시험용: 아무 데서나 찍는 카메라 [위치, 볼 곳] */
   free: [THREE.Vector3Tuple, THREE.Vector3Tuple] | null = null;
+  /** 시험용: 번개를 이 밝기로 붙잡아 둔다 */
+  hold = 0;
   private scene = new THREE.Scene(); private room = new Room(); readonly hosts = new HostsView(); private bug = new Mosquito(); private plume = new Plume();
   private eye = new THREE.PointLight(0xffe9d2, 0, 90, 1.6); private guide = new THREE.PointLight(0x7fd0ff, 0, 70, 2);
   private sense = 0; private roll = 0; private back = 0; private bite = 0; private shake = 0; private up = new THREE.Vector3(0, 1, 0);
@@ -38,15 +40,19 @@ export class View {
   reset() { this.bite = 0; shared.uBites.value.forEach((b) => b.set(0, -999, 0, 0)); this.renderer.shadowMap.needsUpdate = true; }
   /** 새로 앉은 자리. 물린 자국은 여덟 개까지 남는다 */
   land() { this.bite = (this.bite + 1) % 8; }
+  /** 달빛의 세기. 시험에서 번개가 남아 있는지 본다 */
+  get glow() { return this.room.glow; }
+  flash() { this.room.flash(); this.thump(0.25); }
   thump(k: number) { this.shake = Math.max(this.shake, k); }
 
   render(sim: Sim, yaw: number, pitch: number, sensing: boolean, dt: number) {
     const t = sim.t, sit = sim.mode === 'sit';
     this.sense += ((sensing ? 1 : 0) - this.sense) * Math.min(1, dt * 7); shared.uSense.value = this.sense;
     if (sim.feeding && sim.on) { const b = shared.uBites.value[this.bite], q = add(sim.pos, sim.up, -C.sitHeight); b.set(q.x, q.y, q.z, Math.min(1, b.w + dt * 0.12)); }
-    this.room.update(t, dt, t / C.round, sim.hosts[0].awake > 0, this.sense);
+    if (this.hold) this.room.flash();
+    this.room.update(sim, dt, t / C.round, sim.hosts[0].awake > 0, this.sense);
     if (this.hosts.update(sim, t, dt, this.camera.position)) this.renderer.shadowMap.needsUpdate = true;
-    this.plume.update(t, dt, this.sense);
+    this.plume.update(t, dt, this.sense, (p) => sim.night.gust(p));
     this.eye.position.set(sim.pos.x + sim.up.x * 3, sim.pos.y + 3, sim.pos.z + sim.up.z * 3); this.eye.intensity = (sit ? 5 : 13) * (1 - this.sense * 0.7);
     this.guide.intensity = sim.canLay ? 260 + 150 * Math.sin(t * 2.4) : 0;
 

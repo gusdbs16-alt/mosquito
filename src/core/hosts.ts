@@ -14,18 +14,8 @@ export interface HostDef { id: HostId; name: string; subject: string; head: V3; 
 const part = (s: Shape, zone: ZoneId, skin: Skin, k = 2): Part => ({ s, zone, skin, k });
 /** 부드럽게 이은 곳은 원래 모양보다 부푼다 */
 const pad = (parts: Part[]) => 2 + Math.max(...parts.map((p) => p.k)) * 0.5;
-/** 좌표계 안의 상자를 바깥에서 감싸는 상자 */
-function around(b: Box3, f?: Frame): Box3 {
-  if (!f) return b;
-  const lo = v(Infinity, Infinity, Infinity), hi = v(-Infinity, -Infinity, -Infinity);
-  for (const x of [b.lo.x, b.hi.x]) for (const y of [b.lo.y, b.hi.y]) for (const z of [b.lo.z, b.hi.z]) {
-    const p = toWorld(f, v(x, y, z));
-    for (const k of ['x', 'y', 'z'] as const) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
-  }
-  return { lo, hi };
-}
 const group = (id: string, res: number, parts: Part[], o: { frame?: Frame; extra?: Group['extra'] } = {}): Group =>
-  ({ id, res, parts, ...o, box: around(bounds(parts.map((p) => p.s), pad(parts)), o.frame) });
+  ({ id, res, parts, ...o, box: o.frame ? { lo: add(o.frame.o, v(-24, -24, -24)), hi: add(o.frame.o, v(26, 24, 24)) } : bounds(parts.map((p) => p.s), pad(parts)) });
 /** 메시를 뽑을 상자 (좌표계 안) */
 export const meshBox = (g: Group) => bounds(g.parts.map((p) => p.s), pad(g.parts));
 
@@ -63,34 +53,47 @@ const foot = (a: V3, dz: number): Part[] => {
     ...[3.2, 0.7, -1.3, -3.1, -4.7].map((s, i) => part(cap(at(11.2 - i * 0.35, s * 0.92 * -dz, 1), at(14.3 - i * 0.62 + (i === 1 ? 0.3 : 0), s * -dz, 0.7), [1.5, 1.05, 1, 0.95, 0.9][i], [1.6, 1.1, 1.05, 1, 0.95][i]), 'foot', 'skin', 0.35))];
 };
 
-const turn = 0.5, sn = Math.sin(turn), cs = Math.cos(turn);
-/** 머리의 좌표계: x 옆, y 정수리, z 얼굴 앞 */
-export const HEAD: Frame = { o: v(-185, 63.5, Z + 1), x: v(0, sn, -cs), y: v(-1, 0, 0), z: v(0, cs, sn) };
+/** 머리의 좌표계: x 옆, y 정수리, z 얼굴 앞. 뒤척이면 돌아간다 */
+export interface HeadTurn { a: number }
+export const headTurn = { rest: { a: 0.5 } as HeadTurn, away: -0.42 };
+export const HEAD: Frame = { o: v(-185, 63.5, Z + 1), x: v(), y: v(-1, 0, 0), z: v() };
+const MOUTH = v();
+let turned = NaN;
+export function turnHead({ a }: HeadTurn) {
+  if (a === turned) return;
+  turned = a; const sn = Math.sin(a), cs = Math.cos(a);
+  Object.assign(HEAD.x, v(0, sn, -cs)); Object.assign(HEAD.z, v(0, cs, sn)); Object.assign(MOUTH, toWorld(HEAD, v(0, -5, 13)));
+}
+turnHead(headTurn.rest);
 const mirror = (f: (s: number) => Part[]) => [...f(-1), ...f(1)];
+// 매니네와 같은 그림체: 둥글고 큰 얼굴에 단추 같은 코. 눈과 입은 화면에서 굵은 선으로 그린다
 const headParts: Part[] = [
-  part(ell(v(0, 3.2, -1), v(11.4, 11.4, 11.8)), 'face', 'skin', 0),
-  part(ell(v(0, -3.8, 2.4), v(8.9, 7.7, 8.7)), 'face', 'skin', 6),
-  ...mirror((s) => [part(ball(v(s * 5.2, -3.4, 6), 4.4), 'face', 'skin', 4)]),
-  part(ball(v(0, -9, 7), 2.7), 'face', 'skin', 4),
-  part(cap(v(0, 1.4, 11), v(0, -1.3, 12.5), 0.9, 1.65), 'face', 'skin', 1.8), ...mirror((s) => [part(ball(v(s * 1.35, -1.7, 11.9), 0.95), 'face', 'skin', 0.9)]),                                    // 코
-  ...mirror((s) => [part(ell(v(s * 4.5, 1.5, 8.6), v(2.7, 2, 2)), 'face', 'skin', 1.6)]),                   // 감은 눈두덩
-  part(ell(v(0, -5.6, 10.3), v(1.7, 0.6, 0.8)), 'face', 'lip', 0.8), part(ell(v(0, -6.6, 10.1), v(1.4, 0.65, 0.85)), 'face', 'lip', 0.7),
-  ...mirror((s) => [part(ell(v(s * 11.7, -0.8, -0.4), v(1.6, 3.7, 2.8)), 'ear', 'skin', 1), part(ball(v(s * 11.2, -3.8, 0), 1.4), 'ear', 'skin', 0.8)]),
-  part(cap(v(0, -8, 0), v(0, -19, -3.5), 5.8, 6.6), 'neck', 'skin', 4),
+  part(ell(v(0, 3.2, -1), v(12, 11.6, 12)), 'face', 'skin', 0),
+  part(ell(v(0, -3.4, 1.8), v(10.4, 7.9, 9.2)), 'face', 'skin', 6),
+  ...mirror((s) => [part(ball(v(s * 5.6, -3.6, 5.4), 4.9), 'face', 'skin', 5)]),
+  part(ball(v(0, -8.4, 5.6), 2.8), 'face', 'skin', 5),
+  part(ell(v(0, -1.3, 11.9), v(1.9, 1.55, 1.6)), 'face', 'skin', 1.4),
+  ...mirror((s) => [part(ell(v(s * 12.2, -1, -0.6), v(1.7, 3.3, 2.7)), 'ear', 'skin', 1), part(ball(v(s * 11.8, -3.6, -0.3), 1.35), 'ear', 'skin', 0.8)]),
+  part(cap(v(0, -8, -0.8), v(0, -19, -3.5), 4.7, 5.4), 'neck', 'skin', 4),
 ];
-/** 앞머리는 가르마에서 양옆으로 흐르는 굵은 가닥들 */
+/** 이마를 덮는 앞머리와 자다가 뻗친 머리. 털은 화면에서 심는다 */
 const hairParts: Part[] = [
-  part(ell(v(0, 5.1, -2.6), v(13.2, 13, 12.9)), 'hair', 'hair', 0),
-  ...[[2.5, 14.4, 6.2, -4.5, 8.4, 11.2, 3.2, 1.3], [1, 15, 5, -9, 7.6, 8.4, 3.4, 1.2], [0, 15, 3, -12.2, 3.6, 3.6, 3.4, 1.1], [3.2, 14.6, 5.8, 4.8, 9.2, 10.8, 2.8, 1.1], [4, 14.8, 4.6, 9.4, 7.4, 7.8, 3.2, 1.1], [4, 14.8, 3, 12.2, 3.2, 3, 3.2, 1], [3, 15.4, 1, 6, 18.6, -1.5, 2.2, 0.6]]
-    .map(([a, b, c, d, e, f, g, h]) => part(cap(v(a, b, c), v(d, e, f), g, h), 'hair', 'hair', 1.1)),
+  part(ell(v(0, 5.2, -2.4), v(13, 12.6, 12.6)), 'hair', 'hair', 0),
+  ...[[2, 15, 5.4, -5, 8.6, 11.6, 3.4, 1.9], [0.5, 15.2, 4.6, -9.4, 7.6, 8.8, 3.6, 1.9], [0, 15, 2.6, -12, 3.4, 4, 3.4, 1.8], [2.6, 15, 5.6, 1.2, 9, 12.2, 3.2, 1.8], [4, 15, 5, 6.8, 8.6, 10.9, 3.4, 1.9], [4, 14.8, 3, 11, 5.6, 6.6, 3.4, 1.9],
+    [3, 15.4, -1, 7, 19.4, -4, 2.8, 1], [-3, 15.6, -2, -5.6, 18.6, -6.5, 2.6, 0.9], [0, 13, -9, 2, 15.6, -15.4, 3, 1.1]]
+    .map(([a, b, c, d, e, f, g, h]) => part(cap(v(a, b, c), v(d, e, f), g, h), 'hair', 'hair', 1.8)),
 ];
 const shoulderY = 57;
 const torso: Shape[] = [cap(v(-162, shoulderY, Z - 14), v(-162, shoulderY, Z + 14), 9), cap(v(-158, 57, Z), v(-120, 55, Z), 12.5, 12), cap(v(-120, 54, Z - 7), v(-120, 54, Z + 7), 11)];
-const legR: [V3, V3, V3] = [v(-116, 54, Z - 9), v(-78, 57, Z - 13), v(-41, 51.5, Z - 17)];
-const legL: [V3, V3, V3] = [v(-116, 54, Z + 9), v(-78, 57, Z + 18), v(-44, 51.5, Z + 31)];
+/** 잠옷 깃과 단추 */
+const collar: Part[] = [...mirror((s) => [part(cap(v(-172, 61, Z + s * 9), v(-163.5, 68.6, Z + s * 3.2), 1.9, 1.7), 'cloth', 'trim', 0.8)]), ...[-158.5, -152].map((x) => part(ell(v(x, 69.3, Z + 0.4), v(0.95, 0.6, 0.95)), 'cloth', 'trim', 0.15))];
+const legR: [V3, V3, V3] = [v(-116, 54, Z - 9), v(-78, 55, Z - 13), v(-41, 51.5, Z - 17)];
+/** 왼다리는 이불을 걷어차고 나와 있다 */
+const legL: [V3, V3, V3] = [v(-116, 54, Z + 9), v(-85, 53.5, Z + 27), v(-51, 51.3, Z + 40)];
 const legParts = (l: [V3, V3, V3], dz: number): Part[] => {
-  const calf = v(l[1].x * 0.68 + l[2].x * 0.32, l[1].y - 1.3, l[1].z * 0.68 + l[2].z * 0.32);
-  return [part(cap(l[0], l[1], 8.5, 6.4), 'calf', 'skin', 3), part(cap(l[1], calf, 6, 6.2), 'calf', 'skin', 5), part(cap(calf, l[2], 6.2, 3.7), 'calf', 'skin', 5), ...foot(l[2], dz)];
+  const at = (t: number) => v(l[1].x + (l[2].x - l[1].x) * t, l[1].y + (l[2].y - l[1].y) * t - 1.2 * (1 - t), l[1].z + (l[2].z - l[1].z) * t), calf = at(0.36), hem = at(0.3);
+  return [part(cap(l[0], l[1], 9.6, 7.8), 'cloth', 'cloth', 0), part(cap(l[1], hem, 7.8, 7.5), 'cloth', 'cloth', 4), part(cap(at(0.285), at(0.315), 7.7), 'cloth', 'trim', 0.4),
+    part(cap(at(0.2), calf, 5.6, 5.7), 'calf', 'skin', 0.4), part(cap(calf, l[2], 5.7, 3.5), 'calf', 'skin', 5), ...foot(l[2], dz)];
 };
 const armParts = (s: V3, e: V3, w: V3, side: number): Part[] => {
   const l = Math.hypot(w.x - e.x, w.z - e.z), dx = (w.x - e.x) / l, dz = (w.z - e.z) / l, along = norm(v(e.x - s.x, e.y - s.y, e.z - s.z)), cuff = add(s, along, 20), mid = v(e.x + dx * 8, e.y + ((w.y - e.y) * 8) / l, e.z + dz * 8);
@@ -106,29 +109,35 @@ const shL = v(-160, 58, Z + 21), elL = v(-136, 55, Z + 34), wrL = v(-112, 55.5, 
 export const QUILT = 15;
 const thick = (s: Shape, r: number): Shape => (s.k === 'cap' ? cap(s.a, s.b, s.ra + r, s.rb + r) : s);
 
+/** 화면에서 심는 머리털의 길이. 모기는 그 60% 높이에 앉는다 */
+export const HAIR_LONG = 1.5;
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 const human: HostDef = {
-  id: 'human', name: '사람', subject: '사람이', head: HEAD.o, mouth: toWorld(HEAD, v(0, -5, 13)), heart: 56,
+  id: 'human', name: '사람', subject: '사람이', head: HEAD.o, mouth: MOUTH, heart: 56,
   groups: [
     group('head', 0.55, headParts, { frame: HEAD }),
     group('hair', 0.6, hairParts, { frame: HEAD, extra: (p, d) => { // 얼굴과 목덜미를 비운다
-      const face = sd(ell(v(0, -3, 11), v(10.6, 12.6, 9.5)), p), nape = p.y + 7 + p.z * 0.25;
+      const face = sd(ell(v(0, -3.4, 11), v(11, 11.6, 9.8)), p), nape = p.y + 6.4 + p.z * 0.25;
       const open = d > -9 && p.z > 2 && p.y < 9 ? Math.max(d, -face) : d;
-      return Math.max(open, -nape) + 0.16 * Math.sin(Math.atan2(p.x - 2, p.z + 3) * 26 + p.y * 0.25);
+      return -smin(-open, nape, 1.6) - 0.6 * HAIR_LONG * smooth(0, 2, nape);
     } }),
-    group('torso', 1, [...torso.map((s) => part(s, 'cloth', 'cloth', 6))]),
+    group('torso', 1, [...torso.map((s) => part(s, 'cloth', 'cloth', 6)), ...collar]),
     group('armR', 0.5, armParts(shR, elR, wrR, 1)),
     group('armL', 0.5, armParts(shL, elL, wrL, -1)),
     group('legR', 0.5, legParts(legR, -1)),
     group('legL', 0.5, legParts(legL, 1)),
-    group('blanket', 1.2, [
-      part(box(v(-101, 47.6, Z), v(45, 2.6, 56), 2.4), 'blanket', 'blanket', 0),
-      ...[torso[1], torso[2], cap(legR[0], legR[1], 8.5, 6.4), cap(legL[0], legL[1], 8.5, 6.4), cap(legR[1], legR[2], 6.4, 4), cap(legL[1], legL[2], 6.4, 4)].map((s) => part(thick(s, 3), 'blanket', 'blanket', 14)),
-      part(cap(v(-114, 53, Z), v(-60, 50, Z + 8), 9, 7), 'blanket', 'blanket', 14),
-      part(cap(v(-143, 50, Z - 52), v(-143, 50, Z - 24), 2.6), 'blanket', 'sheet', 5), part(cap(v(-143, 67, Z - 10), v(-143, 67, Z + 10), 5.4), 'blanket', 'sheet', 12), part(cap(v(-143, 50, Z + 24), v(-143, 50, Z + 52), 2.6), 'blanket', 'sheet', 5),
-    ], { extra: (p, d) => { // 네모나게 누빈 솜이불
-      const q = p.x < -138 ? 0 : 1.5 * (1 - Math.abs(Math.sin(((p.x + 138) * Math.PI) / QUILT) * Math.sin(((p.z - Z) * Math.PI) / QUILT)) ** 0.7);
-      const lip = Math.max(-148.5 - p.x, p.x + 63 + Math.sin(p.z * 0.11) * 2, Math.abs(p.z - Z) - 57.5);
-      return -smin(-(d + q + 0.25 * Math.sin(p.x * 0.21 + p.z * 0.16)), -lip, 3.5);
+    group('blanket', 1.2, [ // 몸을 따라 부풀었다가 매트리스로 흘러내리는 솜이불
+      part(box(v(-101, 48.4, Z), v(47, 3.4, 57), 3.2), 'blanket', 'blanket', 0),
+      part(ell(v(-116, 51, Z), v(44, 21, 32)), 'blanket', 'blanket', 16), part(ell(v(-84, 50, Z - 6), v(34, 17, 27)), 'blanket', 'blanket', 16),
+      ...[torso[1], torso[2], cap(legR[1], legR[2], 7, 4)].map((s) => part(thick(s, 3.6), 'blanket', 'blanket', 14)),
+      part(cap(legL[0], legL[1], 13, 10.5), 'blanket', 'blanket', 12),
+      part(cap(v(-143, 51, Z - 53), v(-143, 51, Z - 24), 3.4), 'blanket', 'sheet', 6), part(cap(v(-143, 66.5, Z - 9), v(-143, 66.5, Z + 9), 6.4), 'blanket', 'sheet', 14), part(cap(v(-143, 51, Z + 24), v(-143, 51, Z + 53), 3.4), 'blanket', 'sheet', 6),
+    ], { extra: (p, d) => { // 네모나게 누빈다. 왼쪽 아래 귀퉁이는 걷어차여 있다
+      const q = p.x < -138 ? 0 : 1.7 * (1 - Math.abs(Math.sin(((p.x + 138) * Math.PI) / QUILT) * Math.sin(((p.z - Z) * Math.PI) / QUILT)) ** 0.7);
+      const a = p.x + 89 + Math.sin(p.z * 0.2) * 1.6, b = p.z - (Z + 13) + Math.sin(p.x * 0.16) * 1.6, kick = smin(a, b, 14);
+      const lip = Math.max(-149 - p.x, p.x + 57 + Math.sin(p.z * 0.11) * 2, Math.abs(p.z - Z) - 58.5, kick);
+      return -smin(-(d + q + 0.25 * Math.sin(p.x * 0.21 + p.z * 0.16)), -lip, 4.5);
     } }),
   ],
   limbs: [

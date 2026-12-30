@@ -2,9 +2,10 @@
 // 거리장(SDF)으로 몸을 빚고, 뼈대에 자동으로 붙인 뒤, 껍질을 겹쳐 털을 만든다. 모양과 자세는 core/pets.ts에 있다.
 import * as THREE from 'three';
 
-import { B, Build, FUR, Face, HOP_FACE, JOINTS, MILK_FACE, PETS, PetDef, PetId, TAIL_N, bichonHeadSdf, bodyFur, capsule, clamp, clipped, dogHeadSdf, headColor, headFur, headSdf, joints as jointsOf, legBone, len, lerp, noise2, petPose, prims as primsOf, smin, smoothstep } from '../core/pets';
+import { HOSTS } from '../core/hosts';
+import { B, Build, FUR, Face, HOP_FACE, JOINTS, MILK_FACE, PETS, PetDef, PetId, TAIL_N, bichonHeadSdf, bodyFur, capsule, clamp, clipped, dogHeadSdf, headColor, headFur, headSdf, joints as jointsOf, legBone, len, lerp, noise2, PetBody, prims as primsOf, smin, smoothstep } from '../core/pets';
 import { rng } from '../core/vec';
-import type { HostState, Sim, Strike } from '../core/sim';
+import type { HostState, Strike } from '../core/sim';
 import { addSense, mat } from './detail';
 
 type V3 = [number, number, number];
@@ -172,7 +173,7 @@ float bibMask(vec3 p){ vec2 b=bibUv(p); return step(.24,p.z)*step(b.y,1.)*step(l
 float suitMask(vec3 p){ return max(strapMask(p),bibMask(p)); }`;
 const SHELLS = 14;
 const MASK: Record<Build, string> = { cat: 'float suitMask(vec3 p){ return 0.; }', dog: KNIT, bichon: HARNESS };
-function furMaterial(shell: number, height: number, skinCell: number, uSuit = { value: 0 }, of = SHELLS, build: Build = 'cat', [clump, fine]: [number, number] = [0, 100], head = false) {
+export function furMaterial(shell: number, height: number, skinCell: number, uSuit = { value: 0 }, of = SHELLS, build: Build = 'cat', [clump, fine]: [number, number] = [0, 100], head = false) {
   const curl = build !== 'cat';
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, envMapIntensity: 0.9, alphaToCoverage: shell > 0 });
   const k = shell / of;
@@ -350,17 +351,17 @@ export class Pet {
   private shells: THREE.Mesh[] = [];
   private strands = new THREE.Group();
   private arm = new THREE.Group();
-  private pose: ReturnType<typeof petPose>;
-  private at: THREE.Vector3;
+  private rev = -1;
+  private body: PetBody;
+  private at = new THREE.Vector3();
 
   constructor(readonly id: PetId) {
-    this.def = PETS[id]; this.coat = COATS[id]; this.build = this.def.build; this.pose = petPose(this.def);
+    this.def = PETS[id]; this.coat = COATS[id]; this.build = this.def.build; this.body = HOSTS.find((h) => h.id === id)!.groups[0].pet!;
     this.uSuit.value = this.build === 'cat' ? 0 : 1;
     this.buildBody();
     this.buildHead();
     if (this.build === 'dog') this.buildScarf();
-    const { at, yaw, scale } = this.def; this.at = new THREE.Vector3(at.x, at.y + 8, at.z);
-    this.root.position.set(at.x, at.y, at.z); this.root.rotation.y = yaw; this.root.scale.setScalar(scale);
+    this.root.scale.setScalar(this.def.scale); this.stand();
     this.head.rotation.set(...this.def.head); this.applyPose(0, 0); for (const l of this.lids) l.rotation.x = 0.95;
     this.root.updateMatrixWorld(true);
     this.plant();
@@ -368,10 +369,14 @@ export class Pet {
     this.arm.visible = false; this.root.add(this.arm);
   }
 
+  /** 자다가 가끔 고개를 까딱인다 */
+  private flick(t: number) { const p = (t + this.def.at.x * 0.37) % (7 + (this.def.at.z & 3)); return p < 0.5 ? Math.sin(p * 25) * 0.035 * (1 - p * 2) : 0; }
+  /** 코어가 정한 자리로 옮긴다 */
+  private stand() { const { at, yaw } = this.body.state; this.at.set(at.x, at.y + 8, at.z); this.root.position.set(at.x, at.y, at.z); this.root.rotation.y = yaw; }
   private applyPose(t: number, wag: number) {
-    const b = this.bones, P = this.pose.joints, breath = Math.sin(t * (this.build === 'cat' ? 1.7 : 1.35) + this.def.yaw * 3) * 0.006;
+    const b = this.bones, P = this.body.pose.joints, breath = Math.sin(t * (this.build === 'cat' ? 1.7 : 1.35) + this.def.yaw * 3) * 0.006;
     b.forEach((o, i) => { const j = P[i]; o.position.copy(this.rest[i]); o.rotation.set(...j.r); o.scale.setScalar(j.s); });
-    b[B.hips].position.y = this.pose.hipY; b[B.spine].scale.setScalar(1 + breath);
+    b[B.hips].position.y = this.body.pose.hipY; b[B.spine].scale.setScalar(1 + breath);
     for (let i = 0; i < TAIL_N; i++) b[B.tail + i].rotation.y += Math.sin(t * lerp(0.9, 9, wag) - i * 0.4) * lerp(0.025, 0.16, wag);
   }
 
@@ -575,24 +580,20 @@ export class Pet {
   }
 
   /** 그림자를 다시 그려야 하면 true */
-  update(sim: Sim, h: HostState, strike: Strike | undefined, t: number, dt: number, eye: THREE.Vector3): boolean {
-    const awake = h.awake > 0, k = 1 - Math.exp(-dt * 6), far = eye.distanceTo(this.at), near = far < 48;
-    this.applyPose(t, awake ? 0.8 : 0);
+  update(h: HostState, strike: Strike | undefined, t: number, dt: number, eye: THREE.Vector3): boolean {
+    const awake = h.awake > 0, far = eye.distanceTo(this.at), near = far < 48;
+    const st = this.body.state, moving = st.rev !== this.rev; this.rev = st.rev;
+    this.stand(); this.applyPose(t, Math.max(awake ? 0.8 : 0, st.dream)); this.strands.visible = st.lie >= 1 && st.dream <= 0; // 털 한 올은 누운 자세에 심었다
     // 멀리 있으면 껍질을 절반만 그린다. 코앞에서는 한 올씩 그린 털을 더한다
     for (const m of this.shells) { const s = m.userData.shell as number; m.visible = far < 170 || s % 2 === 0; }
     this.root.traverse((o) => { if (o.name === 'strands') o.visible = near; });
-    const [rx, ry, rz] = this.def.head; let yaw = ry, pitch = rx;
-    if (awake && sim.mode === 'fly' && this.def.pose === 'loaf') { // 날아다니는 모기를 눈으로 쫓는다
-      const v = this.bones[B.neck].worldToLocal(new THREE.Vector3(sim.pos.x, sim.pos.y, sim.pos.z)).sub(this.head.position);
-      yaw = clamp(Math.atan2(v.x, v.z), -0.6, 0.6); pitch = clamp(-Math.atan2(v.y, Math.hypot(v.x, v.z)), -0.45, 0.3);
-    }
-    this.head.rotation.y += (yaw - this.head.rotation.y) * k; this.head.rotation.x += (pitch - this.head.rotation.x) * k; this.head.rotation.z = rz;
+    const [rx, ry, rz] = this.body.pose.head; this.head.rotation.set(rx, ry, rz + (awake ? 0 : this.flick(t)));
     const open = this.build === 'cat' ? -0.42 : -0.8, lid = awake ? open : h.alert > 0.45 ? lerp(0.95, open, 0.45) : 0.95;
     for (const l of this.lids) l.rotation.x += (lid - l.rotation.x) * Math.min(1, dt * 14);
     const shut = !awake && h.alert <= 0.45; for (const o of this.naps) o.visible = shut; for (const o of this.eyes) o.visible = !shut;
     const was = this.arm.visible; this.arm.visible = !!strike;
     if (strike) this.punch(strike);
-    return was || !!strike;
+    return was || !!strike || moving;
   }
   private punch(s: Strike) {
     const inv = this.root.matrixWorld.clone().invert(), S = new THREE.Vector3(s.limb.from.x, s.limb.from.y, s.limb.from.z), T = new THREE.Vector3(s.target.x, s.target.y, s.target.z);
@@ -604,7 +605,7 @@ export class Pet {
   /** 시험용: 밖에서 쏜 광선이 처음 닿는 몸 표면의 점들 (털 없는 살갗) */
   samples(n: number): { p: THREE.Vector3; fur: number }[] {
     const out: { p: THREE.Vector3; fur: number }[] = [], r = rng(3), ray = new THREE.Raycaster(); this.root.updateMatrixWorld(true);
-    const skins = [this.shells[0], this.shells.find((q) => q.parent === this.head)!], { x, y, z } = this.def.at, S = this.def.scale;
+    const skins = [this.shells[0], this.shells.find((q) => q.parent === this.head)!], { x, y, z } = this.body.state.at, S = this.def.scale;
     for (const m of skins) if (m instanceof THREE.SkinnedMesh) m.computeBoundingSphere();
     for (let k = 0; k < n; k++) {
       const a = r() * 6.28, up = r() * 0.9 + 0.1, q = Math.sqrt(1 - up * up), aim = new THREE.Vector3(x + (r() - 0.5) * 0.7 * S, y + (0.1 + r() * 0.45) * S, z + (r() - 0.5) * 0.7 * S), from = aim.clone().add(new THREE.Vector3(Math.cos(a) * q, up, Math.sin(a) * q).multiplyScalar(90));

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { Group, HEAD, HOSTS, Limb, limbPieces, sdLocal } from '../core/hosts';
+import { Group, HAIR_LONG, HEAD, HOSTS, Limb, limbPieces, sdLocal } from '../core/hosts';
 import { PetId } from '../core/pets';
-import { rng, v } from '../core/vec';
+import { rng, toLocal, v } from '../core/vec';
 import type { Sim, Strike } from '../core/sim';
 import { mat } from './detail';
 import { meshGroup } from './nets';
-import { Pet } from './pets';
+import { Pet, furMaterial } from './pets';
 
 interface HairSpec { n: number; long: number; wide: number; lift: number; w: 0 | 2; colors: number[]; heat: number }
 const ARM: HairSpec = { n: 420, long: 0.8, wide: 0.012, lift: 0.4, w: 0, colors: [0x4a2f22, 0x5d3d2c], heat: 0.5 }, LEG: HairSpec = { ...ARM, n: 700, long: 0.95 };
@@ -44,34 +44,61 @@ function hairs(geo: THREE.BufferGeometry, s: HairSpec, seed: number): THREE.Inst
   return m;
 }
 
-/** 얼굴에 그리는 선: 감은 눈과 속눈썹, 눈썹, 입. 살갗 위에 얹는다 */
-function faceLines(g: Group): THREE.Group {
-  const out = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: 0x2c1812, roughness: 0.8 }), brown = new THREE.MeshStandardMaterial({ color: 0x4a281a, roughness: 0.9 }), rose = new THREE.MeshStandardMaterial({ color: 0x7d2f2c, roughness: 0.7 });
-  const on = (x: number, y: number, up: number) => { let z = 20; for (let i = 0; i < 60; i++) { const d = sdLocal(g, v(x, y, z)); if (d < 0.01) break; z -= d * 0.8; } return new THREE.Vector3(x, y, z + up); };
-  /** 가운데가 굵고 끝이 가는 선 */
-  const line = (pts: THREE.Vector3[], r: number, m: THREE.Material, tip = 0.25) => {
-    const c = new THREE.CatmullRomCurve3(pts), n = 28, geo = new THREE.TubeGeometry(c, n, 1, 8), p = geo.getAttribute('position'), o = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) { const t = Math.floor(i / 9) / n; c.getPointAt(Math.min(1, t), o); const k = r * (tip + (1 - tip) * Math.sin(Math.PI * Math.min(1, t)) ** 0.6); p.setXYZ(i, o.x + (p.getX(i) - o.x) * k, o.y + (p.getY(i) - o.y) * k, o.z + (p.getZ(i) - o.z) * k); }
-    out.add(new THREE.Mesh(geo, m));
-  };
-  for (const s of [-1, 1]) {
-    const lid = (t: number) => ({ x: s * (4.5 + (t - 0.5) * 5), y: 1.15 - 1.15 * Math.sin(Math.PI * (0.08 + t * 0.84)) });
-    line(Array.from({ length: 9 }, (_, i) => { const q = lid(i / 8); return on(q.x, q.y, 0.06); }), 0.26, dark);
-    for (const t of [0.62, 0.78, 0.94]) { const q = lid(t), a = on(q.x, q.y, 0.05), k = 0.55 + t * 0.7; line([a, new THREE.Vector3(a.x + s * 0.45 * k, a.y - 0.6 * k, a.z + 0.45), new THREE.Vector3(a.x + s * 1.05 * k, a.y - 0.75 * k, a.z + 0.55)], 0.12, dark, 0.2); }
-    line([0, 0.25, 0.5, 0.75, 1].map((t) => on(s * (2.6 + t * 4.6), 5.3 + Math.sin(Math.PI * (0.15 + t * 0.7)) * 0.9 - t * 0.5, 0.05)), 0.42, brown, 0.35);
+/** 얼굴. 매니네와 같이 굵고 부드러운 선으로 그린다. 자면 감은 눈, 깨면 뜬 눈 */
+class Face {
+  root = new THREE.Group();
+  private shut = new THREE.Group(); private open = new THREE.Group(); private pupils: THREE.Object3D[] = [];
+  private smile: THREE.Group; private mouth: THREE.Mesh; private bubble: THREE.Mesh; private brows: THREE.Group[] = [];
+  constructor(g: Group) {
+    const ink = new THREE.MeshStandardMaterial({ color: 0x1d1412, roughness: 0.7 }), hair = new THREE.MeshStandardMaterial({ color: 0x3d2517, roughness: 0.95 }), rose = new THREE.MeshStandardMaterial({ color: 0x7a2f28, roughness: 0.8 });
+    const on = (x: number, y: number, up: number) => { let z = 20; for (let i = 0; i < 60; i++) { const d = sdLocal(g, v(x, y, z)); if (d < 0.01) break; z -= d * 0.8; } return new THREE.Vector3(x, y, z + up); };
+    /** 끝이 둥근 굵은 선 */
+    const line = (pts: THREE.Vector3[], r: number, m: THREE.Material, to: THREE.Object3D) => {
+      const c = new THREE.CatmullRomCurve3(pts), mesh = new THREE.Group(); mesh.add(new THREE.Mesh(new THREE.TubeGeometry(c, 30, r, 10), m)); to.add(mesh);
+      for (const p of [pts[0], pts[pts.length - 1]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), m); b.position.copy(p); mesh.add(b); }
+      return mesh;
+    };
+    const steps = (n: number) => Array.from({ length: n }, (_, i) => i / (n - 1));
+    for (const s of [-1, 1]) {
+      line(steps(11).map((t) => on(s * (4.9 + (t - 0.5) * 4.6), 1.25 - 1.15 * Math.sin(Math.PI * (0.06 + t * 0.88)), 0.05)), 0.33, ink, this.shut);
+      const at = on(s * 4.9, 0.9, -0.25), eye = new THREE.Group(); eye.position.copy(at); eye.rotation.y = s * 0.32;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), new THREE.MeshPhysicalMaterial({ color: 0x1a1210, roughness: 0.25, clearcoat: 0.6 })); ball.scale.set(1.25, 1.75, 0.62); eye.add(ball);
+      const spark = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff6e8 })); spark.position.set(-0.35, 0.65, 0.5); spark.scale.z = 0.5; eye.add(spark);
+      this.open.add(eye); this.pupils.push(eye);
+      const brow = new THREE.Group(), mid = on(s * 4.9, 4.7, 0.1); brow.position.copy(mid);
+      line([-1.7, -0.6, 0.6, 1.7].map((x, i) => on(s * 4.9 + x, 4.7 + [0, 0.4, 0.4, 0][i], 0.1).sub(mid)), 0.42, hair, brow); brow.userData.s = s; this.brows.push(brow); this.root.add(brow);
+    }
+    this.smile = line(steps(9).map((t) => { const x = (t - 0.5) * 4; return on(x, -5.7 + 0.2 * x * x, 0.02); }), 0.21, rose, this.shut);
+    this.mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshStandardMaterial({ color: 0x5a1c1a, roughness: 0.8 })); this.mouth.position.copy(on(0, -5.7, -0.12)); this.root.add(this.mouth);
+    const nose = on(1.5, -1.9, 0.1);
+    this.bubble = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20).translate(0.35, -0.2, 0.95), new THREE.MeshPhysicalMaterial({ color: 0xcfe9f5, transparent: true, opacity: 0.42, roughness: 0.08, clearcoat: 1, depthWrite: false })); this.bubble.position.copy(nose);
+    this.root.add(this.shut, this.open, this.bubble);
   }
-  line([-1, -0.6, -0.25, 0, 0.25, 0.6, 1].map((t) => on(t * 2.7, -6.2 + 0.75 * t * t, 0.03)), 0.15, rose);
-  return out;
+  /** snore: 0~1, look: 머리 좌표계에서 본 모기 */
+  update(t: number, dt: number, awake: boolean, snore: number, look: THREE.Vector3) {
+    this.shut.visible = !awake; this.open.visible = awake;
+    const breath = 0.5 + 0.5 * Math.sin(t * 1.5), o = awake ? 0.75 : snore * (0.35 + 0.65 * breath);
+    this.smile.visible = o < 0.1; this.mouth.visible = o >= 0.1; this.mouth.scale.set(0.8 + o * 0.5, 0.25 + o * 1.05, 0.35);
+    const b = awake ? 0.001 : 0.6 + breath * (0.6 + snore * 2.8); this.bubble.scale.setScalar(b); this.bubble.visible = !awake;
+    const k = Math.min(1, dt * 8), x = THREE.MathUtils.clamp(look.x / 40, -1, 1), y = THREE.MathUtils.clamp(look.y / 40, -1, 1);
+    for (const e of this.pupils) { e.children[0].position.x += (x * 0.35 - e.children[0].position.x) * k; e.children[0].position.y += (y * 0.35 - e.children[0].position.y) * k; }
+    for (const w of this.brows) { const want = awake ? w.userData.s * 0.32 : -w.userData.s * 0.08; w.rotation.z += (want - w.rotation.z) * k; }
+  }
 }
 
+const HAIR_SHELLS = 14;
 interface Rig { limb: Limb; rest: THREE.Object3D; root: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; end: THREE.Mesh; strike: Strike | null }
 
 export class HostsView {
   root = new THREE.Group();
   private rigs: Rig[] = [];
   private breath: THREE.Object3D[] = [];
+  private face!: Face;
+  private turning: THREE.Object3D[] = [];
+  private angle = NaN;
   private fuzz: { m: THREE.Object3D; at: THREE.Vector3 }[] = [];
   readonly pets: Pet[] = [];
+  private loud = 0;
   private skin = mat('body', { vertexColors: true, roughness: 0.62, heat: 1 });
 
   constructor() {
@@ -80,11 +107,15 @@ export class HostsView {
       if (h.id !== 'human') { const p = new Pet(h.id as PetId); this.pets.push(p); this.root.add(p.root); continue; }
       const by: Record<string, THREE.Object3D> = {};
       for (const g of h.groups) {
-        const o = new THREE.Group(), geo = meshGroup(g), m = new THREE.Mesh(geo, g.id === 'blanket' ? mat('quilt', { heat: 0.45 }) : this.skin);
+        const o = new THREE.Group(), geo = meshGroup(g), m = new THREE.Mesh(geo, g.id === 'blanket' ? mat('quilt', { heat: 0.45 }) : g.id === 'hair' ? furMaterial(0, HAIR_LONG, 0.2) : g.id === 'head' ? mat('body', { vertexColors: true, roughness: 0.62, heat: 1, vein: 0 }) : this.skin);
         m.castShadow = m.receiveShadow = true; o.add(m);
         if (HAIR[g.id]) { const f = hairs(geo, HAIR[g.id], seed++); o.add(f); this.fuzz.push({ m: f, at: new THREE.Vector3((g.box.lo.x + g.box.hi.x) / 2, g.box.hi.y, (g.box.lo.z + g.box.hi.z) / 2) }); }
-        if (g.id === 'head') o.add(faceLines(g));
-        if (g.frame) { const { o: p, x, y, z } = HEAD; o.matrixAutoUpdate = false; o.matrix.makeBasis(new THREE.Vector3(x.x, x.y, x.z), new THREE.Vector3(y.x, y.y, y.z), new THREE.Vector3(z.x, z.y, z.z)).setPosition(p.x, p.y, p.z); }
+        if (g.id === 'head') { this.face = new Face(g); o.add(this.face.root); }
+        if (g.id === 'hair') { // 매니네 털과 같은 방법으로 머리카락을 심는다
+          geo.setAttribute('aFur', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count).fill(1), 1));
+          for (let i = 1; i <= HAIR_SHELLS; i++) { const f = new THREE.Mesh(geo, furMaterial(i, HAIR_LONG, 0.2, { value: 0 }, HAIR_SHELLS)); f.receiveShadow = true; o.add(f); }
+        }
+        if (g.frame) { o.matrixAutoUpdate = false; this.turning.push(o); }
         by[g.id] = o; this.root.add(o);
         if (g.id === 'blanket' || g.id === 'torso') this.breath.push(o);
       }
@@ -98,10 +129,16 @@ export class HostsView {
 
   /** 팔이 움직이는 중이면 true (그림자를 다시 그려야 한다) */
   update(sim: Sim, t: number, dt: number, eye: THREE.Vector3): boolean {
-    for (const b of this.breath) b.scale.y = 1 + 0.004 * Math.sin(t * 1.5);
+    const snore = sim.night.get('snore'), loud = snore ? Math.min(1, snore.t, snore.dur - snore.t) : 0; this.loud += (loud - this.loud) * Math.min(1, dt * 4);
+    for (const b of this.breath) b.scale.y = 1 + (0.006 + 0.012 * this.loud) * Math.sin(t * 1.5);
     for (const f of this.fuzz) f.m.visible = f.at.distanceTo(eye) < 55;
     let moving = false;
-    for (const p of this.pets) { const h = sim.hosts.find((q) => q.def.id === p.id)!; if (p.update(sim, h, sim.strikes.find((q) => q.host === h), t, dt, eye)) moving = true; }
+    if (HEAD.z.y !== this.angle) { // 고개를 돌린다
+      this.angle = HEAD.z.y; moving = true; const { o: p, x, y, z } = HEAD;
+      for (const o of this.turning) { o.matrix.makeBasis(new THREE.Vector3(x.x, x.y, x.z), new THREE.Vector3(y.x, y.y, y.z), new THREE.Vector3(z.x, z.y, z.z)).setPosition(p.x, p.y, p.z); o.matrixWorldNeedsUpdate = true; }
+    }
+    const look = toLocal(HEAD, sim.pos); this.face.update(t, dt, sim.hosts[0].awake > 0, this.loud, X.set(look.x, look.y, look.z));
+    for (const p of this.pets) { const h = sim.hosts.find((q) => q.def.id === p.id)!; if (p.update(h, sim.strikes.find((q) => q.host === h), t, dt, eye)) moving = true; }
     for (const r of this.rigs) {
       const s = sim.strikes.find((q) => q.limb === r.limb) ?? null;
       if (!!s !== r.root.visible) moving = true;

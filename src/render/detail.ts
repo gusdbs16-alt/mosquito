@@ -8,7 +8,7 @@ export const shared = {
 };
 
 const COMMON = /* glsl */ `
-uniform float uSense; uniform float uHeat; uniform vec4 uBites[8];
+uniform float uSense; uniform float uHeat; uniform float uVein; uniform vec4 uBites[8];
 varying vec3 vObj;
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float vn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -59,8 +59,9 @@ const TINT: Record<Kind, string> = {
     float dash=step(.45,fract((qe.x>qe.y?qq.y:qq.x)*14.)); c=mix(c,vec3(.95,.9,.8),smoothstep(.012,.006,abs(seam-.455))*dash*.8*seen(.4,px));
     diffuseColor.rgb=mix(c,vec3(.84,.79,.7),sheet)*(.92+.14*vn(vObj*.3)); }`,
   body: `float mot=vn(vObj*.5)*.7+vn(vObj*1.1)*.3*seen(.9,px); vec3 c=diffuseColor.rgb;
-    c=mix(c,c*vec3(1.05,.9,.87),vMat.x*smoothstep(.35,.7,mot)*.5);
-    float vein=1.-smoothstep(.0,.035,abs(vn(vObj*vec3(.16,.3,.3)+7.)-.5)); c=mix(c,c*vec3(.76,.86,.98),vMat.x*vein*.3*seen(1.2,px));
+    c=mix(c,c*vec3(1.05,.9,.87),vMat.x*smoothstep(.35,.7,mot)*.5*uVein);
+    float vein=1.-smoothstep(.0,.035,abs(vn(vObj*vec3(.16,.3,.3)+7.)-.5)); c=mix(c,c*vec3(.76,.86,.98),vMat.x*vein*.16*uVein*seen(1.2,px));
+    if(vMat.y>.5){ vec3 g=vObj/3.4; g.xz+=.5*mod(floor(g.y),2.); float dot3=length(fract(g)-.5); c=mix(c,vec3(.86,.8,.66),smoothstep(.27,.2,dot3)*.85*seen(1.6,px)); }
     c*=mix(1.,.93+.07*cells(vObj*8.+vn(vObj*3.)*1.2),vMat.x*seen(.125,px)); c*=mix(1.,.92+.16*vn(vObj*5.),vMat.x*seen(.2,px));
     c*=mix(1.,.7+.6*vn(vObj*vec3(.8,4.,4.)),vMat.z);
     for(int i=0;i<8;i++){ float d=distance(vW,uBites[i].xyz); float r=uBites[i].w; c=mix(c,vec3(.62,.13,.11),vMat.x*r*.75*exp(-d*d/(.35+r*1.3))); }
@@ -70,10 +71,10 @@ const TINT: Record<Kind, string> = {
   cloth: `diffuseColor.rgb*=.88+.2*vn(vObj*.35);`, plain: ``, plaster: `diffuseColor.rgb*=.93+.12*fbm(vObj*.05);`,
 };
 
-export function mat(kind: Kind, p: THREE.MeshStandardMaterialParameters & { heat?: number } = {}): THREE.MeshStandardMaterial {
-  const { heat = 0.06, ...rest } = p, m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...rest });
+export function mat(kind: Kind, p: THREE.MeshStandardMaterialParameters & { heat?: number; vein?: number } = {}): THREE.MeshStandardMaterial {
+  const { heat = 0.06, vein = 1, ...rest } = p, m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...rest });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uHeat: { value: heat } });
+    Object.assign(s.uniforms, shared, { uHeat: { value: heat }, uVein: { value: vein } });
     const at = kind === 'body' ? 'attribute vec3 aMat; varying vec3 vMat; varying vec3 vW;' : '';
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${at} varying vec3 vObj;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'body' ? 'vObj=position; vMat=aMat; vW=(modelMatrix*vec4(position,1.)).xyz;' : 'vObj=(modelMatrix*vec4(position,1.)).xyz;'}`);

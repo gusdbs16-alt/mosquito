@@ -33,6 +33,17 @@ export const C = {
   awakeItch: 2,
   awakeFor: 12,
 
+  // 밤에 일어나는 일
+  firstEvent: 13,      // 첫 일까지의 시간
+  eventGap: [13, 20],  // 다음 일까지의 간격
+  lastEvent: 18,       // 해 뜨기 전 이 시간부터는 새 일이 없다
+  gustWind: 130,       // 창문으로 들이치는 바람
+  hazeReach: 105,      // 모기향이 퍼지는 거리
+  hazeSlow: 0.45,      // 연기 속에서 줄어드는 속도와 빠는 양
+  thunder: 0.3,        // 천둥에 놀라 오르는 경계
+  petWalk: 38,         // 동물이 걷는 속도
+  petTurn: 3,          // 도는 속도 (라디안)
+
   fanWind: 170,        // 선풍기 바로 앞 바람 속도
   fanReach: 330,
   fanSpread: 0.26,     // 바람 원뿔 (라디안)
@@ -71,7 +82,8 @@ export const ZONES = {
   foot: { name: '발', flow: 2.2, itch: 0.12 },
   petNose: { name: '코', flow: 4.6, itch: 0.36 },
   petEar: { name: '귀', flow: 3.4, itch: 0.22 },
-  petPaw: { name: '앞발', flow: 2.4, itch: 0.14 },
+  petPaw: { name: '발', flow: 2.4, itch: 0.14 },
+  petPad: { name: '발바닥', flow: 3.2, itch: 0.2 },
   petBelly: { name: '배', flow: 3.6, itch: 0.17 },
   petBack: { name: '짧게 깎은 등', flow: 3.0, itch: 0.18 },
   hair: { name: '머리카락', flow: 0, itch: 0 },

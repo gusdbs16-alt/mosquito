@@ -12,6 +12,8 @@ export const SPAWN = v(226, 152, -112);
 export const WATER = v(200, 76.6, -52);
 export const FAN = v(-52, 96, 160);
 export const LAMP = v(-214, 78, -42);
+export const PHONE = v(-201, 51.2, -52);
+export const COIL = v(-226, 51.4, -29);
 
 export const SOLIDS: Solid[] = [
   // 침대
@@ -22,7 +24,7 @@ export const SOLIDS: Solid[] = [
   // 협탁과 등
   { s: box(v(-214, 25, -42), v(20, 25, 19), 1.5), look: 'wood' },
   { s: cyl(v(-214, 51.5, -42), 7, 1.5), look: 'metal' }, { s: cap(v(-214, 53, -42), v(-214, 68, -42), 0.9), look: 'metal' }, { s: cyl(v(-214, 78, -42), 12, 10), look: 'shade' },
-  { s: box(v(-202, 51.2, -30), v(3.8, 0.5, 7.5), 0.4), look: 'plastic' },
+  { s: box(PHONE, v(3.8, 0.5, 7.5), 0.4), look: 'plastic' }, { s: cyl(v(COIL.x, 50.7, COIL.z), 5, 0.7), look: 'clay' }, // 전화기, 모기향 접시
   // 책상
   { s: box(v(204, 73, -110), v(35, 2, 72), 0.8), look: 'wood' },
   ...[[173, -178], [173, -42], [235, -178], [235, -42]].map(([x, z]) => ({ s: box(v(x, 35.5, z), v(2.5, 35.5, 2.5), 0.5), look: 'wood' as Look })),
