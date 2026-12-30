@@ -1,4 +1,4 @@
-import { C, TEMPER, ZONES, ZoneId } from './config';
+import { C, HostId, TEMPER, ZONES, ZoneId } from './config';
 import { HOSTS, HostDef, Limb } from './hosts';
 import { V3, add, clamp, dist, dot, facing, len, mul, norm, rng, sub, v } from './vec';
 import { Hit, SPAWN, distance, normal, probe, windAt } from './world';
@@ -16,7 +16,7 @@ export interface HostState { def: HostDef; itch: number; alert: number; awake: n
 export type Event =
   | { type: 'land'; hit: Hit } | { type: 'takeoff' } | { type: 'warn'; strike: Strike } | { type: 'slap'; strike: Strike; near: boolean }
   | { type: 'wake' | 'sleep' | 'drained'; host: HostState } | { type: 'full' } | { type: 'end'; won: boolean };
-export type End = 'eggs' | 'human' | 'dog' | 'dawn';
+export type End = 'eggs' | HostId | 'dawn';
 
 export class Sim {
   t = 0;
@@ -43,6 +43,8 @@ export class Sim {
 
   get load() { return this.blood / C.maxBlood; }
   get topSpeed() { return C.speed * (1 - C.loadSlow * this.load); }
+  /** 물어 본 상대의 수 */
+  get tasted() { return this.hosts.filter((h) => h.taken >= C.tasted).length; }
   get canLay() { return this.blood >= C.eggBlood; }
 
   step(inp: Input, dt = C.dt) {
@@ -138,8 +140,7 @@ export class Sim {
     if (ready && on.look === 'water' && this.canLay) {
       this.laying += dt;
       if (this.laying >= C.layTime) {
-        const both = this.hosts.every((h) => h.taken >= 10);
-        this.eggs = Math.round(this.blood * C.eggsPerBlood * (both ? C.bothHostsBonus : 1));
+        this.eggs = Math.round(this.blood * C.eggsPerBlood * (1 + C.varietyBonus * Math.max(0, this.tasted - 1)));
         this.finish('eggs');
       }
     } else this.laying = 0;
@@ -155,7 +156,7 @@ export class Sim {
 
     const busy = this.strikes.some((s) => s.host === h);
     if (h.itch >= 1 && !busy && this.on?.host === h.def) {
-      const limb = h.def.limbs.find((l) => l.guards.includes(this.on!.group!)) ?? h.def.limbs[0];
+      const limb = h.def.limbs.filter((l) => l.guards.includes(this.on!.group!)).sort((a, b) => dist(a.from, this.pos) - dist(b.from, this.pos))[0] ?? h.def.limbs[0];
       this.launch(h, limb, false);
       h.itch = C.itchAfterStrike;
       h.alert += k.strikeAlert;

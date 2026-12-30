@@ -17,7 +17,7 @@ export class Room {
   private lamp = new THREE.PointLight(0xffc98a, 0, 0, 2);
   private shade: THREE.MeshStandardMaterial;
   private moon = new THREE.DirectionalLight(0xa9c4ff, 4.2);
-  private hemi = new THREE.HemisphereLight(0x8298c8, 0x565a6c, 2);
+  private hemi = new THREE.HemisphereLight(0xa2adc6, 0x6a6462, 2);
   private sky: THREE.MeshBasicMaterial;
   private lampOn = 0;
 
@@ -37,7 +37,8 @@ export class Room {
       let m = M[o.look]; if (o.tint) { m = mat(o.look === 'clay' ? 'plaster' : 'plain', { color: o.tint }); }
       const mesh = new THREE.Mesh(undefined, m);
       if (s.k === 'box') { g = new RoundedBoxGeometry(s.h.x * 2, s.h.y * 2, s.h.z * 2, 4, Math.max(0.05, s.r)); mesh.position.set(s.c.x, s.c.y, s.c.z); }
-      else if (s.k === 'cyl') { g = new THREE.CylinderGeometry(s.r, s.r, s.h * 2, 56); mesh.position.set(s.c.x, s.c.y, s.c.z); }
+      else if (s.k === 'cyl') { g = o.look === 'cushion' ? new THREE.LatheGeometry([[0, -s.h], [s.r - 1, -s.h], [s.r, 1 - s.h], [s.r, s.h - 3], [s.r - 1, s.h - 0.8], [s.r - 3, s.h], [0, s.h]].map(([a, b]) => new THREE.Vector2(a, b)), 56) : new THREE.CylinderGeometry(s.r, s.r, s.h * 2, 56); mesh.position.set(s.c.x, s.c.y, s.c.z); }
+      else if (s.k === 'ell') continue;
       else {
         const a = new THREE.Vector3(s.a.x, s.a.y, s.a.z), b = new THREE.Vector3(s.b.x, s.b.y, s.b.z), l = a.distanceTo(b);
         g = new THREE.CylinderGeometry(s.rb, s.ra, l, 14); mesh.position.copy(a).lerp(b, 0.5); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize());

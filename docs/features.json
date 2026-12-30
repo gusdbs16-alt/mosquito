@@ -1,14 +1,17 @@
 [
   {"id": "flight", "m": "M1", "name": "비행", "accept": "빈 배로 초속 60~120cm. 배가 가득 차면 빈 배 속도의 45~75%. 어떤 입력을 넣어도 벽·가구·몸을 뚫지 않는다", "verify": "tests/flight.test.ts", "passes": true},
   {"id": "land", "m": "M1", "name": "앉기와 걷기", "accept": "표면 6cm 안에서만 앉는다. 앉은 위치는 표면에서 0.5cm 안. 걸어도 표면을 벗어나지 않는다", "verify": "tests/land.test.ts", "passes": true},
-  {"id": "feed", "m": "M1", "name": "흡혈과 가려움", "accept": "맨살에서만 피가 찬다. 이불·털에서는 0. 쉬지 않고 빨면 반드시 맞거나 도망쳐야 하고, 끊어 빨면 한 자리에서 60까지 맞지 않고 채울 수 있다", "verify": "tests/feed.test.ts", "passes": true},
+  {"id": "feed", "m": "M1", "name": "흡혈과 가려움", "accept": "맨살에서만 피가 찬다. 이불·옷·털에서는 0. 쉬지 않고 빨면 반드시 맞거나 도망쳐야 하고, 끊어 빨면 어느 맨살 자리에서든 그 상대의 몫(사람 60, 동물 35)을 맞지 않고 채울 수 있다", "verify": "tests/feed.test.ts", "passes": true},
   {"id": "strike", "m": "M1", "name": "때리기", "accept": "예고가 0.5초 이상. 예고 뒤 0.35초 안에 날아오르면 산다. 가만히 있으면 죽는다", "verify": "tests/strike.test.ts", "passes": true},
   {"id": "wake", "m": "M1", "name": "잠 깨우기", "accept": "머리 근처를 맴돌면 깬다. 숨어 있으면 다시 잔다", "verify": "tests/strike.test.ts", "passes": true},
   {"id": "wind", "m": "M1", "name": "선풍기 바람", "accept": "바람 축 위에서 가만히 떠 있으면 1초에 20cm 넘게 밀린다. 바람 밖에서는 1cm 안", "verify": "tests/flight.test.ts", "passes": true},
   {"id": "eggs", "m": "M1", "name": "알 낳기와 끝", "accept": "피 60 미만이면 물에 앉아도 낳지 못한다. 60 이상이면 낳고 이긴다. 제한 시간이 지나면 진다", "verify": "tests/round.test.ts", "passes": true},
-  {"id": "winnable", "m": "M1", "name": "깰 수 있는 판", "accept": "봇이 시드 10개 모두에서 사람과 개의 피를 빨고 제한 시간의 90% 안에 이긴다. 같은 시드의 결과는 똑같다", "verify": "tests/round.test.ts", "passes": true},
+  {"id": "winnable", "m": "M1", "name": "깰 수 있는 판", "accept": "봇이 시드 10개 모두에서 셋 이상의 피를 빨고 제한 시간의 90% 안에 이긴다. 같은 시드의 결과는 똑같다", "verify": "tests/round.test.ts", "passes": true},
   {"id": "browser", "m": "M1", "name": "브라우저에서 한 판", "accept": "설치된 Chrome에서 콘솔 오류 없이 열리고, 키 입력으로 날고, 봇이 이겨 결과 화면이 나온다. 그림을 사람이나 에이전트가 직접 확인했다", "verify": "tests/play.mjs", "passes": true},
   {"id": "fps", "m": "M1", "name": "속도", "accept": "M4 Mac의 Chrome 1280x720에서 평균 50fps 이상 (GPU 사용)", "verify": "tests/play.mjs", "passes": true},
-  {"id": "cat", "m": "M2", "name": "고양이", "accept": "아직 정하지 않음", "verify": "", "passes": false},
+  {"id": "pets", "m": "M2", "name": "매니, 짭담이, 우유, 호빵이", "accept": "네 마리 모두 이름을 단 상대로 나오고, 저마다 맨살 자리에 앉아 빨 수 있으며 앞발로 때린다. 94 프로젝트의 모습과 같은지 그림으로 확인했다", "verify": "tests/play.mjs", "passes": true},
+  {"id": "same-body", "m": "M2", "name": "보이는 몸과 부딪히는 몸", "accept": "네 마리 모두 보이는 표면과 부딪히는 표면의 거리가 가운데 0.35cm, 90% 1.2cm 안", "verify": "tests/play.mjs", "passes": true},
+  {"id": "variety", "m": "M2", "name": "여러 상대", "accept": "피의 양이 같으면 여러 상대를 물수록 알이 많다", "verify": "tests/round.test.ts", "passes": true},
+  {"id": "human-look", "m": "M2", "name": "사람의 모습", "accept": "얼굴, 손, 발, 이불을 가까이와 멀리서 찍은 그림에 구멍, 겹침, 알아볼 수 없는 부위가 없다. 사용자가 보고 괜찮다고 했다", "verify": "tests/play.mjs", "passes": false},
   {"id": "coil", "m": "M2", "name": "모기향", "accept": "아직 정하지 않음", "verify": "", "passes": false}
 ]

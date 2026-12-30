@@ -9,7 +9,7 @@
     "lint": "node scripts/lint_harness.mjs",
     "test": "vitest run",
     "check": "npm run lint && tsc --noEmit && vitest run",
-    "test:play": "npm run build && (node tests/play.mjs scenes & a=$!; node tests/play.mjs bot & b=$!; wait $a; x=$?; wait $b; y=$?; node tests/play.mjs fps && [ $x -eq 0 ] && [ $y -eq 0 ])"
+    "test:play": "npm run build && (node tests/play.mjs scenes & a=$!; node tests/play.mjs bot & b=$!; node tests/play.mjs cast & c=$!; wait $a; x=$?; wait $b; y=$?; wait $c; z=$?; node tests/play.mjs fps && [ $x$y$z = 000 ])"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-kr": "^6.0.1",

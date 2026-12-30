@@ -20,7 +20,7 @@ export class Plume {
     for (let i = 0; i < this.n; i++) {
       const j = i * 3; this.life[i] -= dt;
       if (this.life[i] <= 0) {
-        const src = i % 5 === 0 ? WATER : HOSTS[i % 2].mouth, q = i % 5 === 0 ? 12 : 1.5; this.life[i] = 8 + Math.random();
+        const src = i % 5 === 0 ? WATER : HOSTS[Math.floor(i / 5) % HOSTS.length].mouth, q = i % 5 === 0 ? 12 : 1.5; this.life[i] = 8 + Math.random();
         this.pos[j] = src.x + (Math.random() - 0.5) * q; this.pos[j + 1] = src.y + 1; this.pos[j + 2] = src.z + (Math.random() - 0.5) * q;
         this.vel[j] = (Math.random() - 0.5) * 9; this.vel[j + 1] = 9 + Math.random() * 9; this.vel[j + 2] = (Math.random() - 0.5) * 9;
       }

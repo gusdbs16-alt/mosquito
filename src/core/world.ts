@@ -1,5 +1,5 @@
 import { C, ZoneId } from './config';
-import { HOSTS, HostDef, nearestPart, sdGroup } from './hosts';
+import { HOSTS, HostDef, sdGroup, zoneOf } from './hosts';
 import { Shape, ball, box, cap, cyl, sd, sdBox3 } from './sdf';
 import { V3, add, dot, len, mul, norm, sub, v } from './vec';
 
@@ -18,7 +18,7 @@ export const SOLIDS: Solid[] = [
   { s: box(v(-126, 17, -130), v(108, 11, 62), 1.5), look: 'darkwood' },
   { s: box(v(-126, 36, -130), v(106, 9.2, 60), 5), look: 'mattress' },
   { s: box(v(-236, 45, -130), v(3.5, 45, 62), 2), look: 'darkwood' },
-  { s: box(v(-200, 49.5, -130), v(19, 6.5, 32), 6), look: 'pillow' },
+  { s: box(v(-196, 48.6, -130), v(20, 5.4, 33), 5.2), look: 'pillow' },
   // 협탁과 등
   { s: box(v(-214, 25, -42), v(20, 25, 19), 1.5), look: 'wood' },
   { s: cyl(v(-214, 51.5, -42), 7, 1.5), look: 'metal' }, { s: cap(v(-214, 53, -42), v(-214, 68, -42), 0.9), look: 'metal' }, { s: cyl(v(-214, 78, -42), 12, 10), look: 'shade' },
@@ -34,6 +34,8 @@ export const SOLIDS: Solid[] = [
   // 의자
   { s: box(v(140, 43, -112), v(21, 2.5, 21), 1.5), look: 'cushion' }, { s: box(v(121, 70, -112), v(1.8, 22, 20), 1.4), look: 'wood' },
   ...[[122, -130], [122, -94], [158, -130], [158, -94]].map(([x, z]) => ({ s: box(v(x, 20.5, z), v(1.7, 20.5, 1.7), 0.4), look: 'wood' as Look })),
+  // 짭담이의 방석
+  { s: cyl(v(-150, 4, 34), 34, 4), look: 'cushion' },
   // 옷장, 선풍기
   { s: box(v(-190, 100, 164), v(48, 100, 34), 1), look: 'darkwood' },
   { s: cyl(v(-52, 2, 160), 19, 2), look: 'plastic' }, { s: cap(v(-52, 4, 160), v(-52, 90, 160), 1.6), look: 'plastic' }, { s: ball(FAN, 15), look: 'plastic' },
@@ -56,7 +58,7 @@ export function probe(p: V3): Hit {
   for (const h of HOSTS) for (const g of h.groups) {
     if (sdBox3(g.box, p) >= hit.d) continue;
     const d = sdGroup(g, p);
-    if (d < hit.d) hit = { d, host: h, group: g.id, zone: nearestPart(g, p).zone };
+    if (d < hit.d) hit = { d, host: h, group: g.id, zone: zoneOf(g, p) };
   }
   return hit;
 }

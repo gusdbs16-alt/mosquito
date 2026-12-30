@@ -1,20 +1,21 @@
 import * as THREE from 'three';
-import { Group, Skin, sdGroup } from '../core/hosts';
+import { Group, Skin, meshBox, sdLocal as sdGroup } from '../core/hosts';
 import { sd } from '../core/sdf';
 import { v } from '../core/vec';
 
 const COLOR: Record<Skin, [number, number, number]> = {
-  skin: [0.74, 0.45, 0.32], lip: [0.6, 0.27, 0.24], hair: [0.035, 0.028, 0.026], cloth: [0.2, 0.3, 0.42],
-  blanket: [0.52, 0.34, 0.13], fur: [0.62, 0.4, 0.2], nose: [0.05, 0.042, 0.045],
+  skin: [0.87, 0.57, 0.42], lip: [0.74, 0.33, 0.3], hair: [0.105, 0.052, 0.032], cloth: [0.3, 0.47, 0.5], trim: [0.86, 0.82, 0.74],
+  blanket: [0.66, 0.4, 0.24], sheet: [0.84, 0.79, 0.7],
 };
-const DOG_SKIN: [number, number, number] = [0.6, 0.38, 0.27];
+/** 볼, 코끝, 귀에 도는 붉은 기 (머리 좌표계) */
+const BLUSH: [number, number, number, number, number][] = [[-5.8, -2.8, 9.4, 3.1, 0.8], [5.8, -2.8, 9.4, 3.1, 0.8], [0, -1.4, 13, 1.7, 0.6], [-11.6, 0, 0, 3, 0.55], [11.6, 0, 0, 3, 0.55]];
 const WEIGHT: Record<Skin, [number, number, number]> = {
-  skin: [1, 0, 0], lip: [1, 0, 0], hair: [0, 0, 1], cloth: [0, 1, 0], blanket: [0, 1, 0], fur: [0, 0, 1], nose: [1, 0, 0],
+  skin: [1, 0, 0], lip: [1, 0, 0], hair: [0, 0, 1], cloth: [0, 1, 0], trim: [0, 1, 0], blanket: [0, 1, 0], sheet: [0, 1, 0],
 };
 
 /** 거리장을 표면 메시로 바꾼다 (surface nets) */
 export function meshGroup(g: Group): THREE.BufferGeometry {
-  const { lo, hi } = g.box, h = g.res;
+  const { lo, hi } = meshBox(g), h = g.res;
   const nx = Math.ceil((hi.x - lo.x) / h) + 1, ny = Math.ceil((hi.y - lo.y) / h) + 1, nz = Math.ceil((hi.z - lo.z) / h) + 1;
   const f = new Float32Array(nx * ny * nz), id = (x: number, y: number, z: number) => x + nx * (y + ny * z);
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) f[id(x, y, z)] = sdGroup(g, v(lo.x + x * h, lo.y + y * h, lo.z + z * h));
@@ -43,9 +44,10 @@ export function meshGroup(g: Group): THREE.BufferGeometry {
     const ds = g.parts.map((s) => sd(s.s, p)), dm = Math.min(...ds);
     g.parts.forEach((s, i) => {
       const k = Math.exp(-(ds[i] - dm) * 6); if (k < 0.01) return;
-      const c = s.zone.startsWith('dog') && s.skin === 'skin' ? DOG_SKIN : COLOR[s.skin], m = WEIGHT[s.skin];
+      const c = COLOR[s.skin], m = WEIGHT[s.skin];
       r += c[0] * k; gg += c[1] * k; b += c[2] * k; m0 += m[0] * k; m1 += m[1] * k; m2 += m[2] * k; w += k;
     });
+    if (g.id === 'head') for (const [a, c, d, q, k] of BLUSH) { const e2 = k * Math.exp(-((p.x - a) ** 2 + (p.y - c) ** 2 + (p.z - d) ** 2) / (q * q)); gg -= gg * 0.3 * e2; b -= b * 0.3 * e2; }
     cell[id(x, y, z)] = pos.length / 3;
     pos.push(p.x, p.y, p.z); nor.push(N.x, N.y, N.z); col.push(r / w, gg / w, b / w); wei.push(m0 / w, m1 / w, m2 / w);
   }

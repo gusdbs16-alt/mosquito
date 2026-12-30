@@ -32,6 +32,6 @@
 |---|---|
 | `npm run dev` | 개발 서버 (http://localhost:5197). `?bot`을 붙이면 봇이 대신 플레이 |
 | `npm run check` | 하네스 검사 + 타입 검사 + 단위 시험 |
-| `node tests/play.mjs scenes` | 브라우저 시험의 일부만. `scenes`, `bot`은 동시에 돌려도 되고 `fps`는 혼자 돌린다 |
-| `conda run -n cli python scripts/sheet.py` | 그림을 네 장씩 묶어 한눈에 보기 |
+| `node tests/play.mjs scenes` | 브라우저 시험의 일부만. `scenes`, `cast`(캐릭터), `bot`은 동시에 돌려도 되고 `fps`는 혼자 돌린다 |
+| `conda run -n cli python scripts/sheet.py [첫 숫자]` | 그림을 네 장씩 묶어 한눈에 보기 |
 | `npm run test:play` | 빌드한 게임을 설치된 Chrome으로 열어 키 입력과 봇 완주를 시험하고 그림을 `tmp/play/`에 저장 |

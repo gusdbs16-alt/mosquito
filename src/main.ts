@@ -5,14 +5,17 @@ import { Sound } from './audio/sound';
 import { C, ZONES } from './core/config';
 import { Input, Sim, idle } from './core/sim';
 import { clamp } from './core/vec';
-import { Bot } from './dev/bot';
+import { distance, probe } from './core/world';
+import { Bot, NEAR, SPOTS, spot } from './dev/bot';
 import { View } from './render/view';
 import { Hud } from './ui/hud';
 
 const q = new URLSearchParams(location.search), botMode = q.has('bot'), speed = Number(q.get('speed')) || 1;
 const canvas = document.getElementById('c') as HTMLCanvasElement;
-const view = new View(canvas), hud = new Hud(), sound = new Sound();
-let sim = new Sim(1), bot = new Bot(), state: 'title' | 'play' | 'pause' | 'result' = 'title';
+const view = new View(canvas), sound = new Sound();
+let sim = new Sim(1);
+const hud = new Hud(sim);
+let bot = new Bot(), state: 'title' | 'play' | 'pause' | 'result' = 'title';
 let yaw = Math.PI / 2 - 0.25, pitch = -0.16, aim = 0, acc = 0, last = performance.now(), jump = false, mouse = false, tapped = false;
 const keys = new Set<string>();
 
@@ -54,14 +57,14 @@ function input(): Input {
 }
 function events() {
   for (const e of sim.events) {
-    if (e.type === 'land') { view.land(); sound.tick(); if (sim.up.y > 0.4) aim = 0.7; const z = e.hit.zone && ZONES[e.hit.zone]; if (z && z.flow > 0) hud.say(z.itch > 0.3 ? `${z.name}. 빨리 차지만 금방 알아챕니다` : `${z.name}. 천천히 빨 수 있습니다`); }
+    if (e.type === 'land') { view.land(); sound.tick(); if (sim.up.y > 0.4) aim = 0.7; const z = e.hit.zone && ZONES[e.hit.zone]; const who = e.hit.host && e.hit.host.id !== 'human' ? `${e.hit.host.name}의 ` : ''; if (z && z.flow > 0) hud.say(z.itch > 0.3 ? `${who}${z.name}. 빨리 차지만 금방 알아챕니다` : `${who}${z.name}. 천천히 빨 수 있습니다`); }
     if (e.type === 'takeoff') aim = 0;
     if (e.type === 'warn') sound.warn(e.strike.warn);
     if (e.type === 'slap') { sound.slap(); view.thump(e.near ? 1 : 0.2); }
-    if (e.type === 'wake') { sound.light(); hud.say(e.host.def.id === 'human' ? '사람이 깨어 불을 켰습니다. 멀리 숨으세요' : '개가 깼습니다. 앞발이 닿지 않게 떨어지세요'); }
-    if (e.type === 'sleep') hud.say(`${e.host.def.name === '개' ? '개가' : '사람이'} 다시 잠들었습니다`);
+    if (e.type === 'wake') { sound.light(); hud.say(e.host.def.id === 'human' ? '사람이 깨어 불을 켰습니다. 멀리 숨으세요' : `${e.host.def.subject} 깼습니다. 앞발이 닿지 않게 떨어지세요`); }
+    if (e.type === 'sleep') hud.say(`${e.host.def.subject} 다시 잠들었습니다`);
     if (e.type === 'full') hud.say('알을 낳을 만큼 모았습니다. 더 모으면 알이 늘지만 몸이 무거워집니다');
-    if (e.type === 'end') { document.body.classList.toggle('dead', sim.end === 'human' || sim.end === 'dog'); sound.end(e.won); sound.quiet(); const b = Math.max(best(), sim.eggs); try { localStorage.setItem('mosquito.best', String(b)); } catch { /* 저장 못 해도 계속 */ } state = 'result'; hud.result(sim, b); setTimeout(() => { if (state === 'result') { hud.show('result'); document.exitPointerLock?.(); } }, 900); }
+    if (e.type === 'end') { document.body.classList.toggle('dead', sim.end !== 'eggs' && sim.end !== 'dawn'); sound.end(e.won); sound.quiet(); const b = Math.max(best(), sim.eggs); try { localStorage.setItem('mosquito.best', String(b)); } catch { /* 저장 못 해도 계속 */ } state = 'result'; hud.result(sim, b); setTimeout(() => { if (state === 'result') { hud.show('result'); document.exitPointerLock?.(); } }, 900); }
   }
   sim.events.length = 0;
 }
@@ -80,7 +83,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 // 시험과 화면 확인용 손잡이
-if (q.has('test') || botMode) Object.assign(window, { mosquito: { get sim() { return sim; }, get state() { return state; }, get frames() { return frames; }, view, look: (y: number, p: number) => { yaw = y; pitch = p; aim = 0; } } });
+if (q.has('test') || botMode) Object.assign(window, { mosquito: { get sim() { return sim; }, get state() { return state; }, get frames() { return frames; }, view, distance, probe, spots: () => Object.fromEntries([...SPOTS, 'many:fur', 'milk:knit'].map((n) => [n, (({ p, n: u }) => ({ x: p.x + u.x * NEAR, y: p.y + u.y * NEAR, z: p.z + u.z * NEAR }))(spot(n))])), look: (y: number, p: number) => { yaw = y; pitch = p; aim = 0; } } });
 hud.show('title');
 if (botMode) start();
 requestAnimationFrame(frame);

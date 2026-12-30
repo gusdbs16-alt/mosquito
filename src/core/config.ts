@@ -22,7 +22,8 @@ export const C = {
   eggBlood: 60,
   layTime: 3,
   eggsPerBlood: 1.6,
-  bothHostsBonus: 1.25,
+  varietyBonus: 0.12,  // 서로 다른 상대를 문 만큼 알이 늘어난다
+  tasted: 8,           // 물었다고 치는 피의 양
 
   itchRamp: 0.25,      // 한 번에 오래 빨수록 더 가렵다
   itchCool: 0.13,
@@ -39,6 +40,7 @@ export const C = {
   fanPeriod: 11,
 } as const;
 
+export type HostId = 'human' | 'many' | 'jjabdam' | 'milk' | 'hoppang';
 export interface Temper {
   supply: number;      // 이 상대에게서 얻을 수 있는 피
   hearing: number;     // 머리에서 날개 소리가 들리는 거리
@@ -49,9 +51,13 @@ export interface Temper {
   hitR: number;        // 맞는 거리
   swatEvery: number;   // 깬 뒤 공중을 때리는 간격
 }
-export const TEMPER: Record<'human' | 'dog', Temper> = {
+export const TEMPER: Record<HostId, Temper> = {
   human: { supply: 60, hearing: 40, annoy: 0.22, calm: 0.03, strikeAlert: 0.38, warn: 0.95, hitR: 9, swatEvery: 1.7 },
-  dog: { supply: 60, hearing: 32, annoy: 0.14, calm: 0.05, strikeAlert: 0.3, warn: 0.7, hitR: 6.5, swatEvery: 1.4 },
+  // 매니는 잠귀가 밝고 앞발이 빠르다. 짭담이는 배를 내놓고 깊이 잔다
+  many: { supply: 35, hearing: 55, annoy: 0.3, calm: 0.03, strikeAlert: 0.4, warn: 0.62, hitR: 6, swatEvery: 1.1 },
+  jjabdam: { supply: 35, hearing: 36, annoy: 0.13, calm: 0.06, strikeAlert: 0.25, warn: 0.95, hitR: 6, swatEvery: 1.7 },
+  milk: { supply: 35, hearing: 34, annoy: 0.15, calm: 0.05, strikeAlert: 0.3, warn: 0.8, hitR: 6.5, swatEvery: 1.5 },
+  hoppang: { supply: 35, hearing: 34, annoy: 0.15, calm: 0.05, strikeAlert: 0.3, warn: 0.8, hitR: 6.5, swatEvery: 1.5 },
 };
 
 /** 무는 자리. flow: 1초에 차는 피, itch: 1초에 쌓이는 가려움 */
@@ -63,12 +69,15 @@ export const ZONES = {
   hand: { name: '손', flow: 2.8, itch: 0.22 },
   calf: { name: '종아리', flow: 2.8, itch: 0.15 },
   foot: { name: '발', flow: 2.2, itch: 0.12 },
-  dogNose: { name: '개의 코', flow: 5.0, itch: 0.38 },
-  dogEar: { name: '개의 귀', flow: 3.4, itch: 0.2 },
-  dogPaw: { name: '개의 앞발', flow: 2.4, itch: 0.13 },
+  petNose: { name: '코', flow: 4.6, itch: 0.36 },
+  petEar: { name: '귀', flow: 3.4, itch: 0.22 },
+  petPaw: { name: '앞발', flow: 2.4, itch: 0.14 },
+  petBelly: { name: '배', flow: 3.6, itch: 0.17 },
+  petBack: { name: '짧게 깎은 등', flow: 3.0, itch: 0.18 },
   hair: { name: '머리카락', flow: 0, itch: 0 },
   cloth: { name: '잠옷', flow: 0, itch: 0 },
   blanket: { name: '이불', flow: 0, itch: 0 },
+  knit: { name: '뜨개옷', flow: 0, itch: 0 },
   fur: { name: '털', flow: 0, itch: 0 },
 } as const;
 export type ZoneId = keyof typeof ZONES;

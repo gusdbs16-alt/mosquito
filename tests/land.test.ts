@@ -1,18 +1,19 @@
 import { expect, test } from 'vitest';
 import { Sim, idle } from '../src/core/sim';
-import { v } from '../src/core/vec';
-import { SPOTS, above } from '../src/dev/bot';
+import { add, v } from '../src/core/vec';
+import { SPOTS as NAMES, Spot, NEAR, spot } from '../src/dev/bot';
 import { distance } from '../src/core/world';
 
+const SPOTS: Record<string, Spot> = Object.fromEntries([...NAMES, 'water'].map((n) => [n, spot(n)]));
 const at = (x: number, y: number, z: number) => { const s = new Sim(); s.pos = v(x, y, z); s.vel = v(); return s; };
 test('6cm 밖에서는 앉지 못한다', () => {
-  const g = above(SPOTS.armL);
+  const { p: g } = SPOTS['human:arm:armL'];
   const far = at(g.x, g.y + 9, g.z); far.step({ ...idle(), act: true }); expect(far.mode).toBe('fly');
   const near = at(g.x, g.y + 4, g.z); near.step({ ...idle(), act: true }); expect(near.mode).toBe('sit');
 });
 test('앉은 자리와 걸은 자리는 표면 위', () => {
   for (const id of Object.keys(SPOTS)) {
-    const g = above(SPOTS[id]), s = at(g.x, g.y + 3, g.z);
+    const { p, n } = SPOTS[id], g = add(p, n, NEAR), s = at(g.x, g.y, g.z);
     s.step({ ...idle(), act: true });
     expect(s.mode, id).toBe('sit');
     for (let i = 0; i < 360; i++) {

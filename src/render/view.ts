@@ -14,7 +14,9 @@ export class View {
   camera = new THREE.PerspectiveCamera(78, 1, 0.06, 1100);
   private near = new THREE.PerspectiveCamera(78, 1, 0.008, 60);
   third = false;
-  private scene = new THREE.Scene(); private room = new Room(); private hosts = new HostsView(); private bug = new Mosquito(); private plume = new Plume();
+  /** 시험용: 아무 데서나 찍는 카메라 [위치, 볼 곳] */
+  free: [THREE.Vector3Tuple, THREE.Vector3Tuple] | null = null;
+  private scene = new THREE.Scene(); private room = new Room(); readonly hosts = new HostsView(); private bug = new Mosquito(); private plume = new Plume();
   private eye = new THREE.PointLight(0xffe9d2, 0, 90, 1.6); private guide = new THREE.PointLight(0x7fd0ff, 0, 70, 2);
   private sense = 0; private roll = 0; private back = 0; private bite = 0; private shake = 0; private up = new THREE.Vector3(0, 1, 0);
 
@@ -43,7 +45,7 @@ export class View {
     this.sense += ((sensing ? 1 : 0) - this.sense) * Math.min(1, dt * 7); shared.uSense.value = this.sense;
     if (sim.feeding && sim.on) { const b = shared.uBites.value[this.bite], q = add(sim.pos, sim.up, -C.sitHeight); b.set(q.x, q.y, q.z, Math.min(1, b.w + dt * 0.12)); }
     this.room.update(t, dt, t / C.round, sim.hosts[0].awake > 0, this.sense);
-    if (this.hosts.update(sim, t)) this.renderer.shadowMap.needsUpdate = true;
+    if (this.hosts.update(sim, t, dt, this.camera.position)) this.renderer.shadowMap.needsUpdate = true;
     this.plume.update(t, dt, this.sense);
     this.eye.position.set(sim.pos.x + sim.up.x * 3, sim.pos.y + 3, sim.pos.z + sim.up.z * 3); this.eye.intensity = (sit ? 5 : 13) * (1 - this.sense * 0.7);
     this.guide.intensity = sim.canLay ? 260 + 150 * Math.sin(t * 2.4) : 0;
@@ -57,6 +59,7 @@ export class View {
     const side = (sim.vel.x * Math.cos(yaw) - sim.vel.z * Math.sin(yaw)) / C.speed; this.roll += (-side * 0.16 - this.roll) * Math.min(1, dt * 6);
     this.camera.up.copy(this.up).applyAxisAngle(new THREE.Vector3(f.x, f.y, f.z), -this.roll);
     this.camera.lookAt(this.camera.position.x + f.x, this.camera.position.y + f.y, this.camera.position.z + f.z);
+    if (this.free) { this.camera.up.set(0, 1, 0); this.camera.position.set(...this.free[0]); this.camera.lookAt(...this.free[1]); this.camera.layers.set(0); this.renderer.autoClear = true; this.renderer.render(this.scene, this.camera); return; }
     const fp = this.back < 0.4; this.bug.update(sim, yaw, t, fp);
     this.bug.own.position.copy(this.camera.position); this.bug.own.quaternion.copy(this.camera.quaternion);
     // 1인칭의 내 몸은 눈에 너무 가까워 따로 그린다. 3인칭에서는 한 번에 그려 털과 이불에 가려지게 한다

@@ -14,6 +14,11 @@ export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.ma
 export const facing = (yaw: number, pitch: number): V3 =>
   v(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
+/** 옮기고 돌린 좌표계. x, y, z는 서로 수직인 단위벡터 */
+export interface Frame { o: V3; x: V3; y: V3; z: V3 }
+export const toLocal = (f: Frame, p: V3): V3 => { const q = sub(p, f.o); return v(dot(q, f.x), dot(q, f.y), dot(q, f.z)); };
+export const toWorld = (f: Frame, p: V3): V3 => add(add(add(f.o, f.x, p.x), f.y, p.y), f.z, p.z);
+
 /** 시드 난수 (mulberry32) */
 export function rng(seed: number): () => number {
   let a = seed >>> 0;

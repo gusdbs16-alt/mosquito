@@ -3,11 +3,13 @@ import { V3, clamp } from './vec';
 export type Shape =
   | { k: 'cap'; a: V3; b: V3; ra: number; rb: number }   // 양 끝 굵기가 다른 캡슐 (a=b면 공)
   | { k: 'box'; c: V3; h: V3; r: number }                // h: 반 길이, r: 모서리 둥글기
+  | { k: 'ell'; c: V3; r: V3 }                           // 타원체
   | { k: 'cyl'; c: V3; r: number; h: number };           // 세운 원기둥, h: 반 높이
 
 export const cap = (a: V3, b: V3, ra: number, rb = ra): Shape => ({ k: 'cap', a, b, ra, rb });
 export const ball = (a: V3, r: number): Shape => ({ k: 'cap', a, b: a, ra: r, rb: r });
 export const box = (c: V3, h: V3, r = 0): Shape => ({ k: 'box', c, h, r });
+export const ell = (c: V3, r: V3): Shape => ({ k: 'ell', c, r });
 export const cyl = (c: V3, r: number, h: number): Shape => ({ k: 'cyl', c, r, h });
 
 export function sd(s: Shape, p: V3): number {
@@ -21,6 +23,11 @@ export function sd(s: Shape, p: V3): number {
   if (s.k === 'box') {
     const x = Math.abs(p.x - s.c.x) - s.h.x + s.r, y = Math.abs(p.y - s.c.y) - s.h.y + s.r, z = Math.abs(p.z - s.c.z) - s.h.z + s.r;
     return Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0) - s.r;
+  }
+  if (s.k === 'ell') {
+    const x = p.x - s.c.x, y = p.y - s.c.y, z = p.z - s.c.z, k0 = Math.hypot(x / s.r.x, y / s.r.y, z / s.r.z);
+    if (k0 < 1e-4) return -Math.min(s.r.x, s.r.y, s.r.z);
+    return (k0 * (k0 - 1)) / Math.hypot(x / (s.r.x * s.r.x), y / (s.r.y * s.r.y), z / (s.r.z * s.r.z));
   }
   const q = Math.hypot(p.x - s.c.x, p.z - s.c.z) - s.r, y = Math.abs(p.y - s.c.y) - s.h;
   return Math.hypot(Math.max(q, 0), Math.max(y, 0)) + Math.min(Math.max(q, y), 0);
@@ -45,6 +52,7 @@ export function bounds(shapes: Shape[], pad: number): Box3 {
   for (const s of shapes) {
     if (s.k === 'cap') { put(s.a, { x: s.ra, y: s.ra, z: s.ra }); put(s.b, { x: s.rb, y: s.rb, z: s.rb }); }
     else if (s.k === 'box') put(s.c, s.h);
+    else if (s.k === 'ell') put(s.c, s.r);
     else put(s.c, { x: s.r, y: s.h, z: s.r });
   }
   return { lo, hi };
