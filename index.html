@@ -17,10 +17,12 @@
   </div>
   <div id="ring"></div><div id="dot"></div><div id="prompt"></div><div id="note"></div>
 </div>
-<section class="screen" id="title"><h1>모기</h1><p>새벽 두 시, 찢어진 방충망으로 들어왔습니다. 해가 뜨기 전에 피를 모아 물가에 알을 낳으세요.</p>
+<section class="screen" id="title"><h1>모기</h1><p id="story"></p>
+  <fieldset id="maps"><legend>날아들 곳</legend></fieldset>
+  <p id="intro"></p>
   <dl><dt>마우스</dt><dd>보는 방향</dd><dt>W A S D</dt><dd>날기, 앉아서는 걷기</dd><dt>Space, C</dt><dd>위로, 아래로</dd><dt>Shift</dt><dd>빠르게 (소리가 커짐)</dd><dt>클릭 또는 E</dt><dd>앉기, 누르고 있으면 빨기</dd><dt>Q</dt><dd>숨과 체온, 물기 느끼기</dd><dt>V, M</dt><dd>시점 바꾸기, 소리 끄기</dd></dl>
   <button id="start">날아오르기</button></section>
 <section class="screen" id="pause" hidden><h2>멈춤</h2><p>모기도 벽에 앉아 쉽니다.</p><button id="resume">계속하기</button></section>
-<section class="screen" id="result" hidden><h2 id="r-head"></h2><p id="r-text"></p><dl id="r-rows"></dl><button id="again"></button></section>
+<section class="screen" id="result" hidden><h2 id="r-head"></h2><p id="r-text"></p><dl id="r-rows"></dl><div class="row"><button id="again"></button><button id="elsewhere" class="plain">다른 곳으로</button></div></section>
 <script type="module" src="/src/main.ts"></script>
 </body></html>

@@ -2,7 +2,10 @@ import { expect, test } from 'vitest';
 import { C } from '../src/core/config';
 import { Sim, idle } from '../src/core/sim';
 import { dist, len, rng, v } from '../src/core/vec';
-import { FAN, distance, fanDir, windAt } from '../src/core/world';
+import { MAPS } from '../src/core/maps';
+import { distance, fanDir, windAt } from '../src/core/world';
+
+const FAN = MAPS.bedroom.breeze!.at;
 
 const calm = (seed = 1) => new Sim(seed, { calm: true });
 const cruise = (blood: number) => {

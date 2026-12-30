@@ -1,7 +1,8 @@
 import { HostId, ZoneId } from './config';
 import { PETS, PetBody, PetId, petBody } from './pets';
 import { Box3, Shape, ball, bounds, cap, box, ell, sd, smin } from './sdf';
-import { Frame, V3, add, mul, norm, toLocal, toWorld, v } from './vec';
+import { BED as PIVOT, Lying, TURN } from './maps/kit';
+import { Frame, V3, add, norm, toLocal, toWorld, v } from './vec';
 
 export type Skin = 'skin' | 'lip' | 'hair' | 'cloth' | 'trim' | 'blanket' | 'sheet';
 export interface Part { s: Shape; zone: ZoneId; skin: Skin; k: number }
@@ -14,8 +15,7 @@ export interface HostDef { id: HostId; name: string; subject: string; head: V3; 
 const part = (s: Shape, zone: ZoneId, skin: Skin, k = 2): Part => ({ s, zone, skin, k });
 /** 부드럽게 이은 곳은 원래 모양보다 부푼다 */
 const pad = (parts: Part[]) => 2 + Math.max(...parts.map((p) => p.k)) * 0.5;
-const group = (id: string, res: number, parts: Part[], o: { frame?: Frame; extra?: Group['extra'] } = {}): Group =>
-  ({ id, res, parts, ...o, box: o.frame ? { lo: add(o.frame.o, v(-24, -24, -24)), hi: add(o.frame.o, v(26, 24, 24)) } : bounds(parts.map((p) => p.s), pad(parts)) });
+const group = (id: string, res: number, parts: Part[], o: { frame?: Frame; extra?: Group['extra'] } = {}): Group => ({ id, res, parts, ...o, box: bounds(parts.map((p) => p.s), pad(parts)) });
 /** 메시를 뽑을 상자 (좌표계 안) */
 export const meshBox = (g: Group) => bounds(g.parts.map((p) => p.s), pad(g.parts));
 
@@ -34,7 +34,9 @@ export function zoneOf(g: Group, w: V3): ZoneId {
   return best.zone;
 }
 
-// ---- 사람: 침대 위에 바로 누워 고개를 방 쪽으로 돌리고 잔다. 머리는 -x, 발은 +x ----
+// ---- 사람: 바로 누워 고개를 옆으로 돌리고 잔다. 침실의 침대를 기준으로 적고(머리는 -x, 발은 +x), 맵마다 LAID로 옮기고 돌린다 ----
+/** 사람을 눕힌 좌표계 */
+export const LAID: Frame = { o: v(), x: v(1, 0, 0), y: v(0, 1, 0), z: v(0, 0, 1) };
 // 매니네와 어울리도록 머리가 크고 선이 둥근 모습이다
 const Z = -130;
 const hand = (w: V3, dx: number, dz: number, side: number): Part[] => {
@@ -56,13 +58,14 @@ const foot = (a: V3, dz: number): Part[] => {
 /** 머리의 좌표계: x 옆, y 정수리, z 얼굴 앞. 뒤척이면 돌아간다 */
 export interface HeadTurn { a: number }
 export const headTurn = { rest: { a: 0.5 } as HeadTurn, away: -0.42 };
-export const HEAD: Frame = { o: v(-185, 63.5, Z + 1), x: v(), y: v(-1, 0, 0), z: v() };
-const MOUTH = v();
+const NECK = v(-185, 63.5, Z + 1);
+export const HEAD: Frame = { o: v(), x: v(), y: v(), z: v() };
+const MOUTH = v(), spin = (p: V3) => add(add(add(v(), LAID.x, p.x), LAID.y, p.y), LAID.z, p.z);
 let turned = NaN;
 export function turnHead({ a }: HeadTurn) {
   if (a === turned) return;
   turned = a; const sn = Math.sin(a), cs = Math.cos(a);
-  Object.assign(HEAD.x, v(0, sn, -cs)); Object.assign(HEAD.z, v(0, cs, sn)); Object.assign(MOUTH, toWorld(HEAD, v(0, -5, 13)));
+  Object.assign(HEAD.o, toWorld(LAID, NECK)); Object.assign(HEAD.x, spin(v(0, sn, -cs))); Object.assign(HEAD.y, spin(v(-1, 0, 0))); Object.assign(HEAD.z, spin(v(0, cs, sn))); Object.assign(MOUTH, toWorld(HEAD, v(0, -5, 13)));
 }
 turnHead(headTurn.rest);
 const mirror = (f: (s: number) => Part[]) => [...f(-1), ...f(1)];
@@ -147,12 +150,26 @@ const human: HostDef = {
     { id: 'legL', group: 'legL', from: legL[1], l1: 20, l2: 24, r: [6, 5.8, 3.7], end: 'foot', guards: ['legR'], reach: 0, rest: legL[2] },
   ],
 };
+for (const g of human.groups) g.frame ??= LAID;
+/** 맵이 정한 자리에 눕힌다. 상자와 팔다리도 함께 옮긴다 */
+const laid = human.groups.map((g) => ({ g, box: g.box })), joints = human.limbs.map((l) => ({ l, from: l.from, rest: l.rest }));
+export function layHuman({ at, turn }: Lying) {
+  const [X, Zt] = TURN[turn], y = LAID.y; Object.assign(LAID.x, X); Object.assign(LAID.z, Zt);
+  Object.assign(LAID.o, add(add(add(at, X, -PIVOT.x), y, -PIVOT.y), Zt, -PIVOT.z));
+  for (const { l, from, rest } of joints) { l.from = toWorld(LAID, from); l.rest = toWorld(LAID, rest); }
+  const a = turned; turned = NaN; turnHead({ a: Number.isNaN(a) ? headTurn.rest.a : a });
+  for (const { g, box } of laid) {
+    if (g.frame === HEAD) { g.box = { lo: add(HEAD.o, v(-26, -26, -26)), hi: add(HEAD.o, v(26, 26, 26)) }; continue; }
+    const p = toWorld(LAID, box.lo), q = toWorld(LAID, box.hi); g.box = { lo: v(Math.min(p.x, q.x), p.y, Math.min(p.z, q.z)), hi: v(Math.max(p.x, q.x), q.y, Math.max(p.z, q.z)) };
+  }
+}
+layHuman({ at: PIVOT, turn: 0 });
 
 // ---- 매니, 짭담이, 우유, 호빵이 ----
 const pet = (id: PetId, name: string, subject: string, heart: number): HostDef => {
   const b = petBody(PETS[id]);
   return { id, name, subject, head: b.head, mouth: b.mouth, heart, groups: [{ id: 'pet', parts: [], res: 1, box: b.box, pet: b }],
-    limbs: b.shoulder.map((from, i): Limb => ({ id: `${id}${i}`, group: 'pet', from, l1: 11, l2: 11, r: [3, 2.6, 2.4], end: 'paw', guards: ['pet'], reach: id === 'many' ? 52 : 42, rest: add(from, mul(v(Math.sin(PETS[id].yaw), -0.4, Math.cos(PETS[id].yaw)), 8)) })) };
+    limbs: b.shoulder.map((from, i): Limb => ({ id: `${id}${i}`, group: 'pet', from, l1: 11, l2: 11, r: [3, 2.6, 2.4], end: 'paw', guards: ['pet'], reach: id === 'many' ? 52 : 42, rest: from })) };
 };
 export const HOSTS: HostDef[] = [human, pet('many', '매니', '매니가', 150), pet('jjabdam', '짭담이', '짭담이가', 130), pet('milk', '우유', '우유가', 100), pet('hoppang', '호빵이', '호빵이가', 105)];
 

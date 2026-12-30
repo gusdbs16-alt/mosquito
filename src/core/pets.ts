@@ -187,25 +187,25 @@ export const clipped = (x: number, y: number, z: number) => smoothstep(0.37, 0.4
 // ── 이 게임에서의 자리와 자세 ──
 export interface PetDef {
   id: PetId; build: Build;
-  /** 발밑의 자리(cm), 바라보는 방향, 한 단위의 길이(cm) */
-  at: P3; yaw: number; scale: number;
+  /** 한 단위의 길이(cm). 자리와 방향은 맵(core/maps)이 정한다 */
+  scale: number;
   pose: 'loaf' | 'side';  // 식빵 굽기, 옆으로 누워 배 내놓기
   /** 목과 머리를 숙인 정도 */
   neck: number; head: V3;
   girth: number; tom: [number, number]; fur: number;
 }
 export const PETS: Record<PetId, PetDef> = {
-  many: { id: 'many', build: 'cat', at: { x: 141, y: 45.6, z: -114 }, yaw: -0.35, scale: 43, pose: 'loaf', neck: 0.1, head: [0.1, 0.15, 0.05], girth: 0.13, tom: [0, 0], fur: 1 },
-  jjabdam: { id: 'jjabdam', build: 'cat', at: { x: -153, y: 9, z: 30 }, yaw: 1.15, scale: 45, pose: 'side', neck: 0.42, head: [0.22, 0.05, -0.75], girth: 0.09, tom: [0.032, 0.22], fur: 1 },
-  milk: { id: 'milk', build: 'dog', at: { x: 62, y: 0.8, z: 58 }, yaw: -1.25, scale: 47, pose: 'loaf', neck: 0.42, head: [-0.22, 0.1, 0.1], girth: 0, tom: [0, 0], fur: 1 },
-  hoppang: { id: 'hoppang', build: 'bichon', at: { x: 116, y: 0.8, z: 92 }, yaw: -0.45, scale: 43, pose: 'loaf', neck: 0.36, head: [-0.2, -0.1, -0.08], girth: 0, tom: [0, 0], fur: 1.3 },
+  many: { id: 'many', build: 'cat', scale: 43, pose: 'loaf', neck: 0.1, head: [0.1, 0.15, 0.05], girth: 0.13, tom: [0, 0], fur: 1 },
+  jjabdam: { id: 'jjabdam', build: 'cat', scale: 45, pose: 'side', neck: 0.42, head: [0.22, 0.05, -0.75], girth: 0.09, tom: [0.032, 0.22], fur: 1 },
+  milk: { id: 'milk', build: 'dog', scale: 47, pose: 'loaf', neck: 0.42, head: [-0.22, 0.1, 0.1], girth: 0, tom: [0, 0], fur: 1 },
+  hoppang: { id: 'hoppang', build: 'bichon', scale: 43, pose: 'loaf', neck: 0.36, head: [-0.2, -0.1, -0.08], girth: 0, tom: [0, 0], fur: 1.3 },
 };
 
 /** 뼈마다의 회전(XYZ 오일러), 배율. 화면의 뼈대도 이 값을 그대로 쓴다 */
 export interface Joint { r: V3; s: number }
 /** 지금 있는 곳과 자세. lie: 1 누움 ~ 0 일어섬, go: 걷는 정도, phase: 걸음의 위상, dream: 꿈꾸며 버둥거리는 정도, look: 모기를 보느라 고개를 더 돌린 각도 [끄덕, 옆]. 바꾸면 rev를 올린다 */
 export interface PetState { at: P3; yaw: number; lie: number; go: number; phase: number; dream: number; look: [number, number]; rev: number }
-export const petRest = (d: PetDef): PetState => ({ at: { ...d.at }, yaw: d.yaw, lie: 1, go: 0, phase: 0, dream: 0, look: [0, 0], rev: 0 });
+export const petRest = (spot: { at: P3; yaw: number } = { at: { x: 0, y: 0, z: 0 }, yaw: 0 }): PetState => ({ at: { ...spot.at }, yaw: spot.yaw, lie: 1, go: 0, phase: 0, dream: 0, look: [0, 0], rev: 0 });
 export interface Pose { hipY: number; joints: Joint[]; head: V3 }
 type Body = Omit<Pose, 'head'>;
 function lying(d: PetDef): Body {
@@ -328,7 +328,7 @@ export function petBody(d: PetDef): PetBody {
     Object.assign(spots.head, obj(app(H, [0, 0, 0]))); Object.assign(spots.mouth, obj(app(H, [0, -0.08, 0.32])));
     spots.shoulder.forEach((o, l) => Object.assign(o, obj(app(X[B.chest], [(l ? -1 : 1) * 0.13, -0.02, 0.09]))));
   };
-  const rest0 = petRest(d); place(rest0);
+  const rest0 = petRest(); place(rest0);
   let state = rest0, rev = 0;
 
   return {

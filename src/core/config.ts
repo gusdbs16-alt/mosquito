@@ -44,6 +44,19 @@ export const C = {
   petWalk: 38,         // 동물이 걷는 속도
   petTurn: 3,          // 도는 속도 (라디안)
 
+  // 야외의 비와 맵마다 다른 위험
+  rainPush: 42,        // 지붕 없는 곳에서 빗방울이 내리누르는 속도
+  chorus: 0.5,         // 개구리 합창에 날개 소리가 묻히는 정도
+  webStruggle: 2.2,    // 버둥거려 거미줄에서 풀리는 시간
+  webSpider: 5,        // 거미가 오는 시간
+  frogReach: 55,
+  frogSee: 1.1,        // 개구리가 알아채는 빠르기 (1/s)
+  frogWarn: 0.75,      // 혀를 내밀기까지
+  frogLock: 0.25,      // 이때부터는 겨눈 곳을 바꾸지 못한다
+  frogHit: 5,
+  zapReach: 90,
+  zapPull: 62,         // 포충등 바로 앞에서 끌리는 속도
+
   fanWind: 170,        // 선풍기 바로 앞 바람 속도
   fanReach: 330,
   fanSpread: 0.26,     // 바람 원뿔 (라디안)

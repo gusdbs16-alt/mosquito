@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { Group, HAIR_LONG, HEAD, HOSTS, Limb, limbPieces, sdLocal } from '../core/hosts';
+import { Group, HAIR_LONG, HEAD, HOSTS, LAID, Limb, limbPieces, sdLocal } from '../core/hosts';
 import { PetId } from '../core/pets';
 import { rng, toLocal, v } from '../core/vec';
 import type { Sim, Strike } from '../core/sim';
 import { mat } from './detail';
 import { meshGroup } from './nets';
 import { Pet, furMaterial } from './pets';
+import { Strands } from './strands';
 
 interface HairSpec { n: number; long: number; wide: number; lift: number; w: 0 | 2; colors: number[]; heat: number }
 const ARM: HairSpec = { n: 420, long: 0.8, wide: 0.012, lift: 0.4, w: 0, colors: [0x4a2f22, 0x5d3d2c], heat: 0.5 }, LEG: HairSpec = { ...ARM, n: 700, long: 0.95 };
@@ -95,28 +96,30 @@ export class HostsView {
   private breath: THREE.Object3D[] = [];
   private face!: Face;
   private turning: THREE.Object3D[] = [];
-  private angle = NaN;
-  private fuzz: { m: THREE.Object3D; at: THREE.Vector3 }[] = [];
+  private bed = new THREE.Group(); private pose0 = '';
+  private fuzz: { m: THREE.Object3D; g: Group }[] = [];
   readonly pets: Pet[] = [];
   private loud = 0;
+  private locks!: Strands;
   private skin = mat('body', { vertexColors: true, roughness: 0.62, heat: 1 });
 
   constructor() {
-    let seed = 11;
+    let seed = 11; this.bed.matrixAutoUpdate = false; this.root.add(this.bed);
     for (const h of HOSTS) {
       if (h.id !== 'human') { const p = new Pet(h.id as PetId); this.pets.push(p); this.root.add(p.root); continue; }
       const by: Record<string, THREE.Object3D> = {};
       for (const g of h.groups) {
         const o = new THREE.Group(), geo = meshGroup(g), m = new THREE.Mesh(geo, g.id === 'blanket' ? mat('quilt', { heat: 0.45 }) : g.id === 'hair' ? furMaterial(0, HAIR_LONG, 0.2) : g.id === 'head' ? mat('body', { vertexColors: true, roughness: 0.62, heat: 1, vein: 0 }) : this.skin);
         m.castShadow = m.receiveShadow = true; o.add(m);
-        if (HAIR[g.id]) { const f = hairs(geo, HAIR[g.id], seed++); o.add(f); this.fuzz.push({ m: f, at: new THREE.Vector3((g.box.lo.x + g.box.hi.x) / 2, g.box.hi.y, (g.box.lo.z + g.box.hi.z) / 2) }); }
+        if (HAIR[g.id]) { const f = hairs(geo, HAIR[g.id], seed++); o.add(f); this.fuzz.push({ m: f, g }); }
         if (g.id === 'head') { this.face = new Face(g); o.add(this.face.root); }
         if (g.id === 'hair') { // 매니네 털과 같은 방법으로 머리카락을 심는다
           geo.setAttribute('aFur', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count).fill(1), 1));
           for (let i = 1; i <= HAIR_SHELLS; i++) { const f = new THREE.Mesh(geo, furMaterial(i, HAIR_LONG, 0.2, { value: 0 }, HAIR_SHELLS)); f.receiveShadow = true; o.add(f); }
+          this.locks = new Strands(m, { count: 26000, tall: HAIR_LONG, wide: 0.034, curl: true, seed: 5, comb: [0, -0.1, 0], cell: 7, parent: o });
         }
-        if (g.frame) { o.matrixAutoUpdate = false; this.turning.push(o); }
-        by[g.id] = o; this.root.add(o);
+        const own = g.frame === HEAD; if (own) { o.matrixAutoUpdate = false; this.turning.push(o); }
+        by[g.id] = o; (own ? this.root : this.bed).add(o);
         if (g.id === 'blanket' || g.id === 'torso') this.breath.push(o);
       }
       for (const limb of h.limbs) {
@@ -131,11 +134,13 @@ export class HostsView {
   update(sim: Sim, t: number, dt: number, eye: THREE.Vector3): boolean {
     const snore = sim.night.get('snore'), loud = snore ? Math.min(1, snore.t, snore.dur - snore.t) : 0; this.loud += (loud - this.loud) * Math.min(1, dt * 4);
     for (const b of this.breath) b.scale.y = 1 + (0.006 + 0.012 * this.loud) * Math.sin(t * 1.5);
-    for (const f of this.fuzz) f.m.visible = f.at.distanceTo(eye) < 55;
+    for (const { m, g: { box: { lo, hi } } } of this.fuzz) m.visible = Math.hypot((lo.x + hi.x) / 2 - eye.x, hi.y - eye.y, (lo.z + hi.z) / 2 - eye.z) < 55;
+    this.locks.update(eye, Math.hypot(HEAD.o.x - eye.x, HEAD.o.y - eye.y, HEAD.o.z - eye.z) < 90);
     let moving = false;
-    if (HEAD.z.y !== this.angle) { // 고개를 돌린다
-      this.angle = HEAD.z.y; moving = true; const { o: p, x, y, z } = HEAD;
-      for (const o of this.turning) { o.matrix.makeBasis(new THREE.Vector3(x.x, x.y, x.z), new THREE.Vector3(y.x, y.y, y.z), new THREE.Vector3(z.x, z.y, z.z)).setPosition(p.x, p.y, p.z); o.matrixWorldNeedsUpdate = true; }
+    const pose = `${sim.map.id}${HEAD.z.y}`;
+    if (pose !== this.pose0) { // 고개를 돌리거나 다른 맵에 눕는다
+      this.pose0 = pose; moving = true;
+      for (const [o, { o: p, x, y, z }] of [[this.bed, LAID], ...this.turning.map((q) => [q, HEAD])] as [THREE.Object3D, typeof HEAD][]) { o.matrix.makeBasis(new THREE.Vector3(x.x, x.y, x.z), new THREE.Vector3(y.x, y.y, y.z), new THREE.Vector3(z.x, z.y, z.z)).setPosition(p.x, p.y, p.z); o.matrixWorldNeedsUpdate = true; }
     }
     const look = toLocal(HEAD, sim.pos); this.face.update(t, dt, sim.hosts[0].awake > 0, this.loud, X.set(look.x, look.y, look.z));
     for (const p of this.pets) { const h = sim.hosts.find((q) => q.def.id === p.id)!; if (p.update(h, sim.strikes.find((q) => q.host === h), t, dt, eye)) moving = true; }

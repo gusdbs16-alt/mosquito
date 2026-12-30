@@ -1,15 +1,17 @@
 import { expect, test } from 'vitest';
 import { ZONES } from '../src/core/config';
 import { HOSTS, headTurn } from '../src/core/hosts';
-import { HappenId, THUNDER, WALKS } from '../src/core/night';
+import { MAPS } from '../src/core/maps';
+import { HappenId, THUNDER } from '../src/core/night';
 import { JOINTS, PETS, PetId, legBone, petRest } from '../src/core/pets';
 import { sd } from '../src/core/sdf';
 import { Sim, idle } from '../src/core/sim';
 import { atRest } from '../src/core/stage';
 import { add, dist, len, v } from '../src/core/vec';
-import { COIL, PHONE, SOLIDS, distance } from '../src/core/world';
+import { distance } from '../src/core/world';
 import { NEAR, spot } from '../src/dev/bot';
 
+const { phone: PHONE, coil: COIL, solids: SOLIDS, walks: WALKS } = MAPS.bedroom;
 const calm = (seed = 1) => new Sim(seed, { calm: true });
 const FAR = v(-100, 257, 100);  // 천장 구석
 const bodyOf = (id: PetId) => HOSTS.find((h) => h.id === id)!.groups[0].pet!;
@@ -21,12 +23,12 @@ test('네 발의 발바닥은 맨살이다', () => {
   expect(ZONES.petPad.flow).toBeGreaterThan(0);
   let seen = 0;
   atRest(() => { for (const id of Object.keys(PETS) as PetId[]) for (const lie of [1, 0]) {
-    const b = bodyOf(id); b.place({ ...petRest(PETS[id]), lie, rev: 1 });
+    const b = bodyOf(id); b.place({ ...petRest(), lie, rev: 1 });
     for (let l = 0; l < 4; l++) for (const [x, z] of [[0, 0.02], [-0.03, 0.058], [0, 0.07], [0.03, 0.058]]) { // 화면의 분홍 젤리와 같은 자리
       const p = JOINTS[legBone(l, 2)].p, at = b.at({ bone: legBone(l, 2), q: [x, -0.004 - p[1], z] }); if (lie && b.sd(at) < -1) continue;  // 식빵을 구울 때 몸 밑에 접어 넣은 발
       expect(b.zone(at), `${id} ${lie} ${l}`).toBe('petPad'); seen++;
     }
-    b.place(petRest(PETS[id]));
+    b.place(petRest());
   } });
   expect(seen).toBeGreaterThan(4 * 4 * 4);
 });

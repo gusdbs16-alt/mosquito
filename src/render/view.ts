@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { C } from '../core/config';
 import type { Sim } from '../core/sim';
 import { add, facing, mul, v } from '../core/vec';
-import { WATER, distance } from '../core/world';
+import type { GameMap, MapId } from '../core/maps';
+import { distance } from '../core/world';
 import { shared } from './detail';
 import { HostsView } from './hosts';
 import { Mosquito } from './mosquito';
@@ -11,14 +12,14 @@ import { Room } from './room';
 
 export class View {
   renderer: THREE.WebGLRenderer;
-  camera = new THREE.PerspectiveCamera(78, 1, 0.06, 1100);
+  camera = new THREE.PerspectiveCamera(78, 1, 0.06, 1500);
   private near = new THREE.PerspectiveCamera(78, 1, 0.008, 60);
   third = false;
   /** 시험용: 아무 데서나 찍는 카메라 [위치, 볼 곳] */
   free: [THREE.Vector3Tuple, THREE.Vector3Tuple] | null = null;
   /** 시험용: 번개를 이 밝기로 붙잡아 둔다 */
   hold = 0;
-  private scene = new THREE.Scene(); private room = new Room(); readonly hosts = new HostsView(); private bug = new Mosquito(); private plume = new Plume();
+  private scene = new THREE.Scene(); private room!: Room; private rooms = new Map<MapId, Room>(); readonly hosts = new HostsView(); private bug = new Mosquito(); private plume = new Plume();
   private eye = new THREE.PointLight(0xffe9d2, 0, 90, 1.6); private guide = new THREE.PointLight(0x7fd0ff, 0, 70, 2);
   private sense = 0; private roll = 0; private back = 0; private bite = 0; private shake = 0; private up = new THREE.Vector3(0, 1, 0);
 
@@ -27,11 +28,17 @@ export class View {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.25;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = true;
     this.scene.background = new THREE.Color(0x070a12);
-    this.guide.position.set(WATER.x - 6, WATER.y + 9, WATER.z - 6);
-    this.scene.add(this.room.root, this.hosts.root, this.bug.root, this.bug.own, this.plume.points, this.eye, this.guide);
+    this.scene.add(this.hosts.root, this.bug.root, this.bug.own, this.plume.points, this.eye, this.guide);
     // 모기 몸은 layer 1. 빛은 두 층을 모두 비춘다
     this.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(1); });
     addEventListener('resize', () => this.resize()); this.resize();
+  }
+  /** 맵을 바꾼다. 한 번 만든 맵은 다시 쓴다 */
+  go(map: GameMap) {
+    if (this.room?.map === map) return;
+    if (this.room) this.room.root.visible = false;
+    let r = this.rooms.get(map.id); if (!r) { r = new Room(map); this.rooms.set(map.id, r); this.scene.add(r.root); r.root.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(1); }); }
+    this.room = r; r.root.visible = true; this.guide.position.set(map.water.x - 6, map.water.y + 9, map.water.z - 6); this.reset();
   }
   private resize() {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); this.renderer.setSize(innerWidth, innerHeight, false);
@@ -46,11 +53,11 @@ export class View {
   thump(k: number) { this.shake = Math.max(this.shake, k); }
 
   render(sim: Sim, yaw: number, pitch: number, sensing: boolean, dt: number) {
-    const t = sim.t, sit = sim.mode === 'sit';
+    this.go(sim.map); const t = sim.t, sit = sim.mode === 'sit';
     this.sense += ((sensing ? 1 : 0) - this.sense) * Math.min(1, dt * 7); shared.uSense.value = this.sense;
     if (sim.feeding && sim.on) { const b = shared.uBites.value[this.bite], q = add(sim.pos, sim.up, -C.sitHeight); b.set(q.x, q.y, q.z, Math.min(1, b.w + dt * 0.12)); }
     if (this.hold) this.room.flash();
-    this.room.update(sim, dt, t / C.round, sim.hosts[0].awake > 0, this.sense);
+    this.room.update(sim, dt, t / C.round, sim.hosts[0].awake > 0, this.sense, this.camera.position);
     if (this.hosts.update(sim, t, dt, this.camera.position)) this.renderer.shadowMap.needsUpdate = true;
     this.plume.update(t, dt, this.sense, (p) => sim.night.gust(p));
     this.eye.position.set(sim.pos.x + sim.up.x * 3, sim.pos.y + 3, sim.pos.z + sim.up.z * 3); this.eye.intensity = (sit ? 5 : 13) * (1 - this.sense * 0.7);

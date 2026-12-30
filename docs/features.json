@@ -16,5 +16,8 @@
   {"id": "pads", "m": "M2", "name": "발바닥", "accept": "네 마리 모두 네 발의 분홍 젤리 자리가 누워 있을 때도 서 있을 때도 '발바닥'으로 잡히고 피가 난다", "verify": "tests/night.test.ts", "passes": true},
   {"id": "night", "m": "M2", "name": "밤에 일어나는 일", "accept": "코골이, 뒤척임, 전화, 돌풍, 비와 천둥, 자동차 불빛, 모기향, 산책, 꿈의 아홉 가지. 시드 10개 모두 한 밤에 열두 번 넘게, 일곱 가지 넘게 일어난다. 같은 시드는 같은 밤이다. 저마다 규칙이 바뀌는 것을 시험한다", "verify": "tests/night.test.ts", "passes": true},
   {"id": "ride", "m": "M2", "name": "걷는 동물 타기", "accept": "매니, 우유, 호빵이가 가구를 뚫지 않고 걸어가 다른 곳에 눕고 돌아온다. 등에 앉은 모기는 떨어지지 않고 1m 넘게 함께 간다", "verify": "tests/night.test.ts", "passes": true},
-  {"id": "coil", "m": "M2", "name": "모기향", "accept": "연기 속에서는 날기와 빨기가 30% 넘게 느려지고, 연기 밖과 끝난 뒤에는 그대로다", "verify": "tests/night.test.ts", "passes": true}
+  {"id": "coil", "m": "M2", "name": "모기향", "accept": "연기 속에서는 날기와 빨기가 30% 넘게 느려지고, 연기 밖과 끝난 뒤에는 그대로다", "verify": "tests/night.test.ts", "passes": true},
+  {"id": "fur", "m": "M2", "name": "가까이서 본 털", "accept": "털과 머리카락에 앉거나 앞발이 다가올 때 겹이 점이나 줄로 보이지 않고 한 올씩 보인다. 걷거나 꿈꿀 때도 같다. 뜨개옷은 뜨개코가 보인다. 그림을 직접 확인했다", "verify": "tests/play.mjs", "passes": true},
+  {"id": "maps", "m": "M3", "name": "네 곳의 맵", "accept": "침실, 거실, 한옥 마당, 캠핑장. 곳마다 봇이 시드 10개 모두에서 셋 이상을 빨고 제한 시간의 90% 안에 이긴다. 어떤 입력을 넣어도 벽, 가구, 몸을 뚫지 않는다. 걷는 동물이 가구를 뚫지 않는다. 시작 화면에서 고르고, 가장 많이 낳은 알은 곳마다 따로 남는다", "verify": "tests/map.shared.ts", "passes": true},
+  {"id": "traps", "m": "M3", "name": "곳마다 다른 위험", "accept": "거실의 거미줄: 걸리면 버둥거려야 풀리고 가만히 있으면 진다. 마당의 개구리: 가까이서 날면 혀가 오고, 예고가 0.5초 이상이며, 앉아 가만히 있으면 보지 못한다. 캠핑장의 포충등: 가까이 가면 끌려가고 닿으면 진다. 빈 배로는 빠져나올 수 있다", "verify": "tests/maps.test.ts", "passes": true}
 ]

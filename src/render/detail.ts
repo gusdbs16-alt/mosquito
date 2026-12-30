@@ -7,8 +7,11 @@ export const shared = {
   uBites: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -999, 0, 0)) },
 };
 
+/** 흐르는 물의 시각 */
+export const MOVING = { uTime: { value: 0 } };
+
 const COMMON = /* glsl */ `
-uniform float uSense; uniform float uHeat; uniform float uVein; uniform vec4 uBites[8];
+uniform float uSense; uniform float uTime; uniform float uHeat; uniform float uVein; uniform vec4 uBites[8];
 varying vec3 vObj;
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float vn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -37,7 +40,7 @@ export function addSense(m: THREE.Material, heat: number) {
       #include <tonemapping_fragment>`);
   };
 }
-export type Kind = 'body' | 'quilt' | 'wood' | 'floor' | 'cloth' | 'plain' | 'plaster';
+export type Kind = 'body' | 'quilt' | 'wood' | 'floor' | 'cloth' | 'plain' | 'plaster' | 'water' | 'stone' | 'rubble' | 'earth' | 'bark' | 'rope' | 'spotted' | 'panel';
 const QUILT_GLSL = `vec2 qq=vec2(vObj.x+138.,vObj.z+130.)/${QUILT.toFixed(1)}, qe=abs(fract(qq)-.5); float sheet=1.-smoothstep(-137.2,-136.9,vObj.x), seam=max(qe.x,qe.y);`;
 const HEIGHT: Record<Kind, string> = {
   quilt: `${QUILT_GLSL} vec3 w=vObj*22.; float hh=(sin(w.x+w.y*.6)*sin(w.z+w.y*.6))*.006*seen(.28,px)+vn(vObj*.8)*.1*seen(1.2,px)-(1.-sheet)*smoothstep(.485,.497,seam)*.12*seen(1.,px);`,
@@ -51,6 +54,14 @@ const HEIGHT: Record<Kind, string> = {
   cloth: `vec3 q=vObj*9.; float hh=sin(q.x)*sin(q.z+q.y)*.03*seen(.6,px)+vn(vObj*.5)*.2;`,
   plain: `float hh=0.;`,
   plaster: `float hh=fbm(vObj*.9)*.07*seen(1.,px);`,
+  water: `float hh=(vn(vObj*vec3(.16,0.,.09)+vec3(0.,uTime*.35,uTime*.25))+.5*vn(vObj*vec3(.4,0.,.3)-vec3(uTime*.3,uTime*.5,0.)))*.55;`,
+  stone: `float hh=fbm(vObj*.35)*.5*seen(3.,px)+vn(vObj*2.6)*.05*seen(.5,px);`,
+  rubble: `float hh=smoothstep(.0,.6,cells(vObj*.055+vn(vObj*.04)*.5))*1.6+fbm(vObj*.5)*.4*seen(2.,px);`,
+  earth: `float hh=fbm(vObj*.22)*.9*seen(5.,px)+vn(vObj*1.5)*.14*seen(.8,px)+vn(vObj*6.)*.03*seen(.2,px);`,
+  bark: `float hh=abs(vn(vObj*vec3(.55,.07,.55))-.5)*2.4+vn(vObj*vec3(2.4,.5,2.4))*.16*seen(.5,px);`,
+  rope: `float hh=abs(sin(vObj.y*2.6+atan(vObj.x,vObj.z)*.5))*.22*seen(1.2,px)+vn(vObj*vec3(7.,3.,7.))*.04*seen(.2,px);`,
+  panel: `float hh=vn(vObj*vec3(3.,.25,3.))*.03*seen(.3,px);`,
+  spotted: `float hh=vn(vObj*2.2)*.09*seen(.5,px);`,
 };
 const TINT: Record<Kind, string> = {
   quilt: `{ ${QUILT_GLSL} vec2 id=floor(qq); float n=mod(id.x*3.+id.y*5.,7.);
@@ -69,15 +80,22 @@ const TINT: Record<Kind, string> = {
   wood: `diffuseColor.rgb*=.72+.5*vn(vObj*vec3(.12,.12,1.4)+vn(vObj*.1)*2.);`,
   floor: `float id=floor(vObj.z/13.); float cut=floor((vObj.x+h13(vec3(id,1.,2.))*90.)/90.); diffuseColor.rgb*=(.68+.5*h13(vec3(id,cut,3.)))*(.8+.35*vn(vObj*vec3(.06,1.,.9)));`,
   cloth: `diffuseColor.rgb*=.88+.2*vn(vObj*.35);`, plain: ``, plaster: `diffuseColor.rgb*=.93+.12*fbm(vObj*.05);`,
+  water: ``, stone: `diffuseColor.rgb*=.68+.55*fbm(vObj*.16)+.12*(h13(floor(vObj*3.))-.5)*seen(.33,px);`,
+  rubble: `float st=cells(vObj*.055+vn(vObj*.04)*.5); diffuseColor.rgb*=mix(vec3(1.12,1.04,.92),vec3(.62,.63,.66)*(.75+.6*vn(vObj*.05)),smoothstep(.15,.5,st))*(.8+.35*fbm(vObj*.3));`,
+  earth: `diffuseColor.rgb*=(.7+.55*fbm(vObj*.03))*(.84+.3*vn(vObj*.5))*(1.+.25*(step(.93,vn(vObj*1.3))));`,
+  bark: `diffuseColor.rgb*=.5+1.1*abs(vn(vObj*vec3(.55,.07,.55))-.5)*2.+.2*vn(vObj*.2);`,
+  rope: `diffuseColor.rgb*=.72+.34*abs(sin(vObj.y*2.6+atan(vObj.x,vObj.z)*.5));`,
+  panel: `diffuseColor.rgb*=.74+.46*vn(vObj*vec3(.7,.035,.7)+vn(vObj*.06)*1.6);`,
+  spotted: `diffuseColor.rgb*=mix(1.,.55,smoothstep(.62,.7,vn(vObj*.62)))*(.9+.2*vn(vObj*2.));`,
 };
 
 export function mat(kind: Kind, p: THREE.MeshStandardMaterialParameters & { heat?: number; vein?: number } = {}): THREE.MeshStandardMaterial {
   const { heat = 0.06, vein = 1, ...rest } = p, m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...rest });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uHeat: { value: heat }, uVein: { value: vein } });
+    Object.assign(s.uniforms, shared, MOVING, { uHeat: { value: heat }, uVein: { value: vein } });
     const at = kind === 'body' ? 'attribute vec3 aMat; varying vec3 vMat; varying vec3 vW;' : '';
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${at} varying vec3 vObj;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'body' ? 'vObj=position; vMat=aMat; vW=(modelMatrix*vec4(position,1.)).xyz;' : 'vObj=(modelMatrix*vec4(position,1.)).xyz;'}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'body' ? 'vObj=position; vMat=aMat; vW=(modelMatrix*vec4(position,1.)).xyz;' : kind === 'quilt' ? 'vObj=position;' : 'vObj=(modelMatrix*vec4(position,1.)).xyz;'}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${kind === 'body' ? 'varying vec3 vMat; varying vec3 vW;' : ''}\n${COMMON}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n float px=length(fwidth(vObj));\n ${TINT[kind]}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n { ${HEIGHT[kind]} ${kind === 'plain' ? '' : 'normal=bump(normal,-vViewPosition,hh,1.);'} }`)

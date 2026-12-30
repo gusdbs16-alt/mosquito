@@ -1,6 +1,6 @@
 # AGENTS.md — 97.Mosquito
 
-모기가 되어 밤의 방을 날아다니며 피를 빨고 알을 낳는 1인칭 3D 웹 게임. 전체 계획은 `docs/plans/20261230_PLAN.md`, 폴더 구조는 `ARCHITECTURE.md`.
+모기가 되어 밤의 침실, 거실, 마당, 캠핑장을 날아다니며 피를 빨고 알을 낳는 1인칭 3D 웹 게임. 전체 계획은 `docs/plans/20261230_PLAN.md`, 폴더 구조는 `ARCHITECTURE.md`.
 
 ## 작업 순서
 
@@ -15,7 +15,7 @@
 - **검사를 통과시키려고 합격 기준을 바꾸지 않는다.** 기준이 잘못됐으면 이유를 progress.md에 적고 사용자에게 알린다.
 - `src/core`는 three.js, DOM, `Math.random`, 현재 시각을 쓰지 않는다. 같은 시드와 입력이면 결과가 같아야 한다.
 - 조절하는 숫자(속도, 가려움, 피의 양)는 `src/core/config.ts`에만 둔다. 고치면 봇이 끝까지 깨는 시험을 다시 돌린다.
-- 부딪히는 모양과 보이는 모양은 같은 데이터(`src/core/world.ts`, `hosts.ts`)에서 만든다. 화면에만 있는 물체에는 부딪힐 수 없다는 것을 기억한다.
+- 부딪히는 모양과 보이는 모양은 같은 데이터(`src/core/maps/`, `hosts.ts`, `pets.ts`)에서 만든다. 화면에만 있는 물체에는 부딪힐 수 없다는 것을 기억한다.
 - 단위는 cm와 초. y가 위쪽.
 - 화면 문구는 한국어. 이모지를 쓰지 않는다.
 
@@ -30,9 +30,9 @@
 
 | 명령 | 하는 일 |
 |---|---|
-| `npm run dev` | 개발 서버 (http://localhost:5197). `?bot`은 봇이 대신 플레이, `?calm`은 밤의 일 없이 |
+| `npm run dev` | 개발 서버 (http://localhost:5197). `?bot`은 봇이 대신 플레이, `?calm`은 밤의 일 없이, `?map=bedroom\|living\|yard\|camp` |
 | `npm run check` | 하네스 검사 + 타입 검사 + 단위 시험 |
-| `node tests/play.mjs scenes` | 브라우저 시험의 일부만. `scenes`, `cast`(캐릭터), `bot`, `night`(밤의 일)는 동시에 돌려도 되고 `fps`는 혼자 돌린다 |
+| `node tests/play.mjs scenes` | 브라우저 시험의 일부만. `scenes`, `cast`(캐릭터), `bot`, `night`(밤의 일), `maps`(맵과 위험)는 둘셋씩 동시에 돌려도 되고 `fps`는 혼자 돌린다 |
 | `conda run -n cli python scripts/sheet.py [첫 숫자]` | 그림을 네 장씩 묶어 한눈에 보기 |
 | `npm run test:play` | 빌드한 게임을 설치된 Chrome으로 열어 키 입력과 봇 완주를 시험하고 그림을 `tmp/play/`에 저장 |
 | `git push` (main) | GitHub Actions가 `check`를 통과한 판만 https://gusdbs16-alt.github.io/mosquito/ 에 배포 |

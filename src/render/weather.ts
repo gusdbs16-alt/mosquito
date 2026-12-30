@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { C } from '../core/config';
 import { carSpot } from '../core/night';
 import type { Sim } from '../core/sim';
-import { COIL, ROOM } from '../core/world';
+import type { GameMap } from '../core/maps';
+import { rng } from '../core/vec';
 
-/** 창밖의 비, 방을 훑는 자동차 불빛, 모기향 연기 */
+/** 비, 벽을 훑는 자동차 불빛, 모기향 연기 */
 export class Weather {
   root = new THREE.Group();
   private rain: THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -12,9 +13,12 @@ export class Weather {
   private smoke: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private wet = 0;
 
-  constructor() {
-    const n = 900, p = new Float32Array(n * 6), end = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) { const x = ROOM.x + 14 + Math.random() * 190, y = Math.random() * 320, z = -330 + Math.random() * 420; p.set([x, y, z, x, y, z], i * 6); end[i * 2 + 1] = 1; }
+  constructor(map: GameMap) {
+    const n = map.open ? 2600 : 900, S = map.size, r = rng(14), c0 = map.cover, W = map.window, zm = W ? (W.z0 + W.z1) / 2 : 0, p = new Float32Array(n * 6), end = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      let x = S.x + 14 + r() * 190, z = zm + (r() - 0.5) * 420; const y = r() * 320;
+      if (map.open) do { x = (r() * 2 - 1) * (S.x + 120); z = (r() * 2 - 1) * (S.z + 120); } while (c0 && x > c0.x0 && x < c0.x1 && z > c0.z0 && z < c0.z1); // 그늘막 아래에는 오지 않는다
+      p.set([x, y, z, x, y, z], i * 6); end[i * 2 + 1] = 1; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('end', new THREE.BufferAttribute(end, 1));
     this.rain = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, k: { value: 0 } },
       vertexShader: 'attribute float end; uniform float t; varying float a; void main(){ vec3 p=position; p.y=mod(position.y-t*620.,320.)-20.+end*13.; p.x-=end*2.; a=end; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }',
@@ -30,7 +34,7 @@ export class Weather {
         vec3 p=vec3(cos(q)*r, 3.+sqrt(l)*reach*.75*(.4+.6*seed.y), sin(q)*r)+4.*l*vec3(sin(t*1.3+seed.w*30.),0.,cos(t*1.1+seed.y*30.)); a=smoothstep(0.,.08,l)*(1.-l);
         vec4 v=modelViewMatrix*vec4(p,1.); gl_PointSize=clamp((8.+l*46.)*640./-v.z,2.,340.); gl_Position=projectionMatrix*v; }`,
       fragmentShader: 'uniform float k; varying float a; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(.7,.74,.76,a*k*.17*smoothstep(.5,.05,d)); }' }));
-    this.smoke.position.set(COIL.x, COIL.y, COIL.z);
+    this.smoke.position.set(map.coil.x, map.coil.y, map.coil.z);
     this.rain.frustumCulled = this.smoke.frustumCulled = false; this.root.add(this.rain, this.beam, this.smoke);
   }
   update(sim: Sim, dt: number) {
