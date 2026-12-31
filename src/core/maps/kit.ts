@@ -29,6 +29,10 @@ export interface GameMap {
   solids: Solid[];
   spawn: V3; yaw: number;
   water: V3;
+  /** 수컷들이 떼 지어 나는 자리 */
+  swarm: V3;
+  /** 알이 어른까지 자라는 비율과 까닭. 자연에서는 훨씬 낮다 */
+  nursery: { rate: number; why: string };
   /** 좌우로 도는 바람. aim은 가운데 방향, tilt는 아래로 기운 정도 */
   breeze: { at: V3; aim: number; tilt: number } | null;
   /** 돌풍이 들어오는 곳과 방향 */

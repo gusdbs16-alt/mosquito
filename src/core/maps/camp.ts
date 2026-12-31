@@ -10,6 +10,7 @@ export const camp: GameMap = {
   id: 'camp', name: '캠핑장', intro: '모닥불 연기 너머로 숨 냄새가 납니다. 푸른 포충등은 모기를 끌어당깁니다. 힘껏 반대로 날고, 닿지 마세요.',
   waterName: '동쪽 개울', waterOn: '개울', tableName: '탁자',
   size: v(320, 300, 260), open: true, spawn: v(150, 150, 225), yaw: 0.72,
+  swarm: v(150, 175, 60), nursery: { rate: 0.06, why: '물살이 없는 가장자리에서만 자랍니다' },
   water: v(262, 1.2, 70), phone, coil, lamp: v(38, 39, 34),
   breeze: null, gust: { from: v(320, 130, 0), dir: v(-1, 0, 0) }, cover: { x0: -172, x1: 52, z0: -192, z1: 72, y: 214 },
   human, pets: { many, jjabdam: { at: v(69, 9, 146), yaw: 1.15 }, milk, hoppang },

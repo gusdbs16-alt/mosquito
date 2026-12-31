@@ -10,6 +10,7 @@ export const yard: GameMap = {
   id: 'yard', name: '한옥 마당', intro: '한여름 밤, 담장을 넘어 마당에 들어왔습니다. 돌확 옆 개구리는 날아다니는 것만 봅니다. 앉아 있으면 혀가 오지 않습니다.',
   waterName: '마당 구석 돌확', waterOn: '돌확', tableName: '평상 가',
   size: v(300, 300, 260), open: true, spawn: v(270, 165, 190), yaw: 0.98,
+  swarm: v(218, 190, -140), nursery: { rate: 0.1, why: '고인 물이라 장구벌레가 잘 자랍니다' },
   water: v(-190, 44.6, 120), phone, coil, lamp: v(-40, 128, -64),
   breeze: null, gust: { from: v(300, 140, 40), dir: v(-1, 0, 0) },
   human, pets: { many, jjabdam: { at: v(-153, 9, -24), yaw: 1.15 }, milk, hoppang },

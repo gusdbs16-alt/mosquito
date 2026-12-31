@@ -11,6 +11,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .play #hud { opacity: 1; }
 #top { position: absolute; left: 28px; top: 24px; }
 #clock { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#life { margin-top: 2px; font-size: 16px; color: var(--dim); }
 #goal { margin-top: 4px; font-size: 16px; color: var(--ink); }
 #night { margin-top: 10px; font-size: 16px; font-weight: 600; color: var(--amber); }
 #hosts { position: absolute; right: 28px; top: 26px; display: grid; gap: 9px; }
@@ -39,9 +40,10 @@ h1 { font-size: 76px; font-weight: 600; line-height: 1; } h2 { font-size: 44px; 
 .screen p { margin-top: 18px; font-size: 18px; line-height: 1.65; text-wrap: pretty; word-break: keep-all; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 7px 20px; margin-top: 18px; font-size: 16px; } dt { color: var(--dim); } dd { font-variant-numeric: tabular-nums; }
 fieldset { display: flex; gap: 22px; margin-top: 26px; padding: 0; border: 0; } legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#maps label { position: relative; padding: 6px 0 8px; font-size: 20px; color: var(--dim); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; } #maps label:hover { color: var(--ink); }
-#maps label:has(:checked) { color: var(--ink); font-weight: 600; border-color: var(--amber); } #maps label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 4px; }
-#maps input { position: absolute; opacity: 0; } .screen #intro { margin-top: 12px; min-height: 5em; } #intro b { display: block; font-weight: 400; color: var(--dim); }
+.maps label { position: relative; padding: 6px 0 8px; font-size: 20px; color: var(--dim); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; } .maps label:hover { color: var(--ink); }
+.maps label:has(:checked) { color: var(--ink); font-weight: 600; border-color: var(--amber); } .maps label:has(:focus-visible) { outline: 3px solid var(--amber); outline-offset: 4px; }
+.maps input { position: absolute; opacity: 0; } .screen #intro { margin-top: 12px; min-height: 5em; } #intro b { display: block; font-weight: 400; color: var(--dim); }
+#saved { margin-top: 8px; } .screen #r-where { margin-top: 20px; color: var(--dim); font-size: 16px; } #r-maps { margin-top: 4px; }
 .row { display: flex; gap: 12px; } button.plain { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px rgb(236 230 216 / .45); } button.plain:hover { background: rgb(236 230 216 / .12); }
 button { align-self: flex-start; margin-top: 28px; padding: 13px 30px; border: 0; border-radius: 5px; background: var(--ink); color: #15171c; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; } button:hover { background: #fff; } button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @media (max-height: 620px) { h1 { font-size: 60px; } .screen p { margin-top: 10px; } dl { margin-top: 14px; gap: 4px 18px; } button { margin-top: 16px; } }

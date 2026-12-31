@@ -30,13 +30,13 @@ vec3 bump(vec3 n, vec3 vp, float h, float k){
 vec3 heatRamp(float t){ return mix(mix(vec3(.012,.016,.05),vec3(.32,.04,.22),smoothstep(0.,.45,t)),mix(vec3(.95,.3,.07),vec3(1.,.86,.5),smoothstep(.75,1.,t)),smoothstep(.4,.8,t)); }
 `;
 /** 다른 재질에도 감각 시야(체온)를 입힌다 */
-export function addSense(m: THREE.Material, heat: number) {
+export function addSense(m: THREE.Material, heat: number | string) {
   const before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r); s.uniforms.uSense = shared.uSense;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform float uSense; vec3 heatOf(float t){ return mix(mix(vec3(.012,.016,.05),vec3(.32,.04,.22),smoothstep(0.,.45,t)),mix(vec3(.95,.3,.07),vec3(1.,.86,.5),smoothstep(.75,1.,t)),smoothstep(.4,.8,t)); }`)
-      .replace('#include <tonemapping_fragment>', `{ float rim=pow(clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),.8); gl_FragColor.rgb=mix(gl_FragColor.rgb,heatOf(${heat.toFixed(2)}*(.62+.38*rim))+gl_FragColor.rgb*.25,uSense); }
+      .replace('#include <tonemapping_fragment>', `{ float rim=pow(clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),.8); gl_FragColor.rgb=mix(gl_FragColor.rgb,heatOf(${typeof heat === 'number' ? heat.toFixed(2) : heat}*(.62+.38*rim))+gl_FragColor.rgb*.25,uSense); }
       #include <tonemapping_fragment>`);
   };
 }

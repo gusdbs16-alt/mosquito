@@ -1,6 +1,6 @@
 // 매니, 짭담이, 우유, 호빵이의 몸. 뼈대와 거리장은 94.Many_the_cat의 dune/src/cat.ts에서 가져왔다.
 // 여기에는 모양과 자세, 무는 자리만 있다. 색과 털은 render/pets.ts에 있다.
-import { ZoneId } from './config';
+import { C, ZoneId } from './config';
 import { Box3 } from './sdf';
 import { V3 as P3 } from './vec';
 
@@ -244,14 +244,31 @@ export function petPose(d: PetDef, s: PetState): Pose {
 }
 const j3 = (p: Body, b: number, x: number) => { const r = p.joints[b].r; p.joints[b].r = [r[0] + x, r[1], r[2]]; };
 
+/** 배와 사타구니의 성긴 자리 0~1 */
+const under = (d: PetDef, x: number, y: number, z: number) => smoothstep(0.17, 0.12, Math.abs(x)) * smoothstep(0.17, 0.2, y) * (d.build === 'cat' ? smoothstep(0.42, 0.34, y) : smoothstep(0.43, 0.36, y)) * smoothstep(-0.43, -0.37, z) * smoothstep(0.2, 0.12, z);
+/** 얼굴에서 털이 짧은 자리 0~1. 실제로도 귓바퀴, 눈꺼풀, 입가는 모기가 잘 문다 */
+export function bareFace(d: PetDef, x: number, y: number, z: number): { ear: number; lid: number; lip: number } {
+  const ax = Math.abs(x), cat = d.build === 'cat', F = d.build === 'bichon' ? HOP_FACE : MILK_FACE;
+  const eye = z > 0.08 ? (cat ? Math.hypot(ax - 0.083, y - 0.021) : Math.hypot(ax - F.eye[0], y - F.eye[1]) / F.es) : 1;
+  return {
+    ear: cat ? (ax > 0.07 + (y - 0.135) * 0.2 ? smoothstep(0.128, 0.15, y) : 0) : d.build === 'dog' ? smoothstep(-0.02, -0.07, y) * smoothstep(0.17, 0.2, ax) // 늘어진 귀의 끝
+      : 1 - smoothstep(0.72, 1, len((ax - 0.29) / 0.12, (y + 0.06) / 0.105, z / 0.1)), // 솜털 사이로 늘어진 귀 끝
+    lid: smoothstep(0.072, 0.056, eye),
+    lip: cat ? smoothstep(0.13, 0.17, z) * smoothstep(0.06, 0.02, y) * smoothstep(0.1, 0.08, ax) : smoothstep(0.17, 0.205, z) * smoothstep(0.075, 0.055, ax) * smoothstep(0.035, 0.005, y),
+  };
+}
 /** 털 길이(껍질 높이에 곱하는 값). 화면과 부딪히는 몸이 함께 쓴다 */
-export function bodyFur(d: PetDef, x: number, y: number, z: number): number {
+export function bodyFur(d: PetDef, x: number, y: number, z: number): number { return lerp(lerp(coat(d, x, y, z), 0.28, under(d, x, y, z)), 0.28, d.build === 'cat' ? 0 : smoothstep(0.16, 0.1, y)); }
+function coat(d: PetDef, x: number, y: number, z: number): number {
   if (d.build === 'dog') return z < -0.44 ? lerp(0.4, 1.5, smoothstep(-0.5, -0.66, z)) : lerp(0.5, 0.62, smoothstep(0.3, 0.45, y));
-  if (d.build === 'bichon') return 1.3 * (z < -0.46 ? lerp(0.9, 1.9, smoothstep(-0.48, -0.62, z)) : lerp(lerp(0.75, 1.05, smoothstep(0.03, 0.2, y)), 0.26, clipped(x, y, z)));
+  if (d.build === 'bichon') return 1.3 * (z < -0.46 ? lerp(0.9, 1.9, smoothstep(-0.48, -0.62, z)) : lerp(lerp(0.75, 1.05, smoothstep(0.03, 0.2, y)), 0.24, clipped(x, y, z)));
   return y < 0.12 ? 0.3 : lerp(0.45, 1, smoothstep(0.12, 0.4, y));
 }
 export const FUR = { body: (b: Build) => (b === 'cat' ? 0.036 : 0.044), head: (b: Build) => (b === 'cat' ? 0.025 : 0.05) };
 export function headFur(d: PetDef, x: number, y: number, z: number, pink: number): number {
+  const b = bareFace(d, x, y, z), full = headCoat(d, x, y, z, pink); return Math.min(full, lerp(full, d.build === 'cat' ? 0.34 : 0.24, Math.max(b.ear, b.lid, b.lip)));
+}
+function headCoat(d: PetDef, x: number, y: number, z: number, pink: number): number {
   const ax = Math.abs(x);
   if (d.build === 'cat') {
     const eye = z > 0.08 ? Math.hypot(ax - 0.083, y - 0.021) / (d.tom[0] ? 0.9 : 1) : 1, muzzle = smoothstep(0.13, 0.19, z) * smoothstep(0.05, -0.02, y);
@@ -337,8 +354,13 @@ export function petBody(d: PetDef): PetBody {
     anchor(p) { const w = arr(p), b = body(w), h = inv(H, w); return near(skull, h[0], h[1], h[2]) < b.d ? { bone: -1, q: h } : { bone: b.bone, q: inv(X[b.bone], w) }; },
     at: (a) => obj(app(a.bone < 0 ? H : X[a.bone], a.q)), gaze(p) { const q = inv(X[B.neck], arr(p)), x = q[0], y = q[1] - 0.2, z = q[2] - 0.13; return [clamp(-Math.atan2(y, Math.hypot(x, z)), -0.45, 0.3) - d.head[0] * state.lie, clamp(Math.atan2(x, z), -0.6, 0.6) - d.head[1] * state.lie]; },
     local: (b, p) => inv(b < 0 ? H : X[b], arr(p)),
-    hints: (z) => (z === 'petNose' ? [[0, -0.03 - mid, d.build === 'cat' ? 0.21 : 0.27]] : z === 'petEar' ? [[-0.165, 0.17, 0.01], [0.165, 0.17, 0.01]] : []).map((q) => obj(app(H, q as V3)))
-      .concat(z === 'petPad' ? [0, 1, 2, 3].map((l) => obj(app(X[legBone(l, 2)], [0, -0.06, 0.03]))) : []),
+    hints(z) {
+      const F = d.build === 'cat' ? { eye: [0.083, 0.021] } : d.build === 'dog' ? MILK_FACE : HOP_FACE, two = (x: number, y: number, z: number): V3[] => [[-x, y, z], [x, y, z]];
+      const on: V3[] = z === 'petNose' ? [[0, -0.03 - mid, d.build === 'cat' ? 0.21 : 0.27]] : z === 'petLid' ? two(F.eye[0], F.eye[1] + 0.03, 0.18) : z === 'petLip' ? two(0.03, (d.build === 'cat' ? 0.01 : 0) - mid, 0.23)
+        : z === 'petEar' ? (d.build === 'cat' ? [...two(0.165, 0.17, 0.01), ...two(0.18, 0.2, -0.03)] : d.build === 'dog' ? two(0.3, -0.12, 0) : two(0.29, -0.05, 0)) : [];
+      const legs = z === 'petPad' ? [[0, -0.06, 0.03]] : z === 'petPaw' ? [[0.05, 0.02, 0.04], [-0.05, 0.02, 0.04], [0, 0.02, 0.09]] : [];
+      return [...on.map((q) => obj(app(H, q))), ...legs.flatMap((q) => [0, 1, 2, 3].map((l) => obj(app(X[legBone(l, 2)], q as V3)))), ...(z === 'petBelly' ? [[0, -0.24, 0.06], [0, -0.24, -0.04]].map((q) => obj(app(X[B.hips], q as V3))) : [])];
+    },
     sd(p) { // 몸을 말면 이어 붙인 곳이 겹쳐 조금 부푼다. 그만큼 줄인다
       const w = arr(p), b = body(w), h = inv(H, w), n = near(nose, h[0], h[1], h[2]);
       let v = b.d + (d.pose === 'side' ? 0.004 : 0) - 0.6 * FUR.body(d.build) * bodyFur(d, b.q[0], b.q[1], b.q[2]);
@@ -349,12 +371,17 @@ export function petBody(d: PetDef): PetBody {
     zone(p) {
       const w = arr(p), b = body(w), h = inv(H, w);
       if (nose(h[0], h[1], h[2]) < 0.02) return 'petNose';
-      if (skull(h[0], h[1], h[2]) < b.d) return pinkAt(d, h) > 0.12 ? 'petEar' : 'fur';
-      const [x, y, z] = b.q;
-      if (b.bone >= B.leg && y < 0.13) return y < 0.03 ? 'petPad' : 'petPaw';
+      // 털이 침보다 짧은 자리에서만 피부에 닿는다
+      if (skull(h[0], h[1], h[2]) < b.d) {
+        if (headFur(d, h[0], h[1], h[2], pinkAt(d, h)) * FUR.head(d.build) * S > C.snout) return 'fur';
+        const f = bareFace(d, h[0], h[1], h[2]), most = Math.max(f.ear, f.lid, f.lip); return most < 0.3 ? 'fur' : most === f.ear ? 'petEar' : most === f.lid ? 'petLid' : 'petLip';
+      }
+      const [x, y, z] = b.q, short = bodyFur(d, x, y, z) * FUR.body(d.build) * S <= C.snout;
+      if (b.bone >= B.leg && y < 0.03) return 'petPad';
+      if (b.bone >= B.leg && y < 0.17 && short) return 'petPaw';
       if (d.build === 'dog' && knit(x, y, z) > 0 && b.bone < B.tail) return 'knit';
-      if (d.build === 'bichon' && clipped(x, y, z) > 0.55 && b.bone < 3) return 'petBack';
-      if (d.pose === 'side' && b.bone < 3 && y < 0.38 && Math.abs(x) < 0.15) return 'petBelly';
+      if (d.build === 'bichon' && clipped(x, y, z) > 0.55 && b.bone < 3 && short) return 'petBack';
+      if (short && under(d, x, y, z) > 0.3) return 'petBelly';
       return 'fur';
     },
   };

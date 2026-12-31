@@ -12,9 +12,11 @@ src/core/      게임 규칙. 화면을 모른다
   pets.ts      매니, 짭담이, 우유, 호빵이의 뼈대와 자세, 털 길이, 부딪히는 몸
   stage.ts     맵 바꾸기(enter), 몸의 지금 자세(걷는 동물, 고개)와 몸에 붙은 점(pin)
   night.ts     밤에 일어나는 일 열 가지의 순서와 규칙
+  flock.ts     다른 모기들. 암컷의 할 일(피, 물, 쉬기)과 맞거나 피하기, 수컷 무리와 짝짓기
+  life.ts      밤과 밤 사이. 며칠이 지나고, 알이 자라고, 딸이 대를 잇는다
   sim.ts       한 걸음(step) 진행: 비행, 착지, 흡혈, 가려움, 때리기, 알 낳기
 src/dev/bot.ts 자동 플레이. 시험과 ?bot 화면이 함께 쓴다
-src/render/    three.js 화면. core의 상태를 읽기만 한다 (hosts.ts 사람, pets.ts 동물의 털과 옷, strands.ts 가까이서 보이는 털 한 올, room.ts 맵의 물건과 빛, places/ 맵마다의 꾸밈, weather.ts 비·차 불빛·연기)
+src/render/    three.js 화면. core의 상태를 읽기만 한다 (hosts.ts 사람, pets.ts 동물의 털과 옷, strands.ts 가까이서 보이는 털 한 올, room.ts 맵의 물건과 빛, places/ 맵마다의 꾸밈, mosquito.ts 모기 한 마리, flock.ts 다른 모기와 이름표, brood.ts 물 위의 알과 장구벌레, weather.ts 비·차 불빛·연기)
 src/audio/     WebAudio로 만드는 소리
 src/ui/        HUD와 시작·끝 화면
 src/main.ts    입력 → core → 화면 연결
@@ -28,6 +30,10 @@ core는 1/120초 고정 간격으로 진행한다. 화면이 알아야 할 순�
 
 맵은 `Sim`마다 하나이고, `sim.step`이 시작될 때 `stage.ts`의 `enter`가 그 맵으로 바꾼다. 사람의 몸은 침실 침대의 좌표로 적혀 있고 맵의 `human`(자리와 90도 돌린 수)으로 옮긴다.
 
+`Sim`은 하룻밤만 안다. 밤이 끝나면 main이 `life.ts`의 `rest`(다음 밤)나 `heir`(딸)로 다음 생애를 만들고 `nightOf`로 새 `Sim`을 연다. 생애는 밤이 끝날 때마다 localStorage에 저장한다.
+
+동물의 무는 자리는 `pets.ts`가 털 길이로 정한다. 털이 `C.snout`보다 짧은 곳에서만 피가 난다. 자리를 늘리려면 털을 짧게 한다.
+
 털은 겹(shell)과 한 올(strand)로 그린다. 겹 사이가 보일 만큼 가까우면 겹은 사라지고 한 올씩 그린 털이 대신한다.
 
 몸이 움직이므로 부딪힘과 화면은 모두 `stage.ts`의 같은 자세를 읽는다. 자세를 화면에서만 바꾸면 안 된다.
@@ -36,6 +42,7 @@ core는 1/120초 고정 간격으로 진행한다. 화면이 알아야 할 순�
 
 1. `features.json`에 합격 기준을 적고, `tests/map-이름.test.ts`를 만들어 `mapTests('이름')`을 부른다.
 2. `core/maps/이름.ts`에 `GameMap`을 적고 `kit.ts`의 `MapId`와 `index.ts`에 올린다. 몸이 닿을 만한 것은 모두 `solids`에 적는다.
+   `swarm`(수컷이 모이는 빈 하늘)과 `nursery`(알이 살아남는 비율)도 적는다.
 3. `render/places/이름.ts`에 부딪히지 않는 꾸밈과 작은 빛을 넣고 `room.ts`의 `DRESS`에 올린다. 빛의 수는 늘리지 않는다.
 4. 바깥 소리는 `audio/sound.ts`, 새 위험은 `core/traps.ts`와 `ui/hud.ts`에 넣는다.
 5. `play.mjs`의 `maps`와 `fps`에 더해 그림을 직접 보고, 봇이 이기는지 시험한다.

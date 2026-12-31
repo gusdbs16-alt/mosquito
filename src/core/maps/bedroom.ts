@@ -7,6 +7,7 @@ export const bedroom: GameMap = {
   id: 'bedroom', name: '침실', intro: '새벽 두 시, 찢어진 방충망으로 들어왔습니다. 선풍기 바람에 밀리지 않게 조심하세요.',
   waterName: '창가 책상의 화분 받침 물', waterOn: '화분 받침', tableName: '협탁',
   size: v(240, 260, 200), open: false, spawn: v(226, 152, -112), yaw: Math.PI / 2 - 0.25,
+  swarm: v(60, 178, 60), nursery: { rate: 0.05, why: '물이 얕아 마르기 쉽습니다' },
   water: v(200, 76.6, -52), phone, coil, lamp: v(-214, 78, -42),
   breeze: { at: fan, aim: Math.atan2(-60, -290), tilt: -0.12 },
   window: { z0: -170, z1: -50, y0: 100, y1: 210 }, gust: { from: v(240, 155, -110), dir: v(-1, 0, 0) },

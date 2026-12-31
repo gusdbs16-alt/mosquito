@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 import { HOSTS } from '../core/hosts';
-import { B, Build, FUR, Face, HOP_FACE, JOINTS, MILK_FACE, PETS, PetDef, PetId, TAIL_N, bichonHeadSdf, bodyFur, capsule, clamp, clipped, dogHeadSdf, headColor, headFur, headSdf, joints as jointsOf, legBone, len, lerp, noise2, PetBody, prims as primsOf, smin, smoothstep } from '../core/pets';
+import { B, Build, FUR, Face, HOP_FACE, JOINTS, MILK_FACE, PETS, PetDef, PetId, TAIL_N, bareFace, bichonHeadSdf, bodyFur, capsule, clamp, clipped, dogHeadSdf, headColor, headFur, headSdf, joints as jointsOf, legBone, len, lerp, noise2, PetBody, prims as primsOf, smin, smoothstep } from '../core/pets';
 import { rng } from '../core/vec';
 import type { HostState, Strike } from '../core/sim';
 import { addSense } from './detail';
@@ -211,7 +211,7 @@ export function furMaterial(shell: number, height: number, skinCell: number, uSu
           totalEmissiveRadiance+=(diffuseColor.rgb+.05)*vec3(.55,.7,1.)*fr*.1*uK; }`);
   };
   m.customProgramCacheKey = () => `fur-${height}-${skinCell}-${build}-${clump}-${fine}-${head}`;
-  addSense(m, 0.62);
+  addSense(m, `mix(.98,.56,smoothstep(.24,.5,vFur${head ? '' : '*.9'}))`);
   return m;
 }
 
@@ -466,7 +466,7 @@ export class Pet {
     paint(g, (x, y, z, nz) => {
       const { c: base, pink } = this.coat.head(x, y, z, nz);
       const eye = z > 0.08 ? Math.hypot(Math.abs(x) - (dog ? ex : 0.083), y - ey) / es : 1;
-      const c = base.lerp(SKIN, pink * 0.85);
+      const thin = bareFace(this.def, x, y, z), c = base.lerp(SKIN, Math.max(pink * 0.85, dog ? thin.ear * 0.55 : 0, thin.lip * 0.22));
       if (eye < 0.05) c.lerp(edge, 1 - smoothstep(0.034, 0.041, eye));
       return { c, fur: headFur(this.def, x, y, z, pink) };
     });

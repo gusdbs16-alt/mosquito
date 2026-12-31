@@ -7,7 +7,7 @@
 <body>
 <canvas id="c"></canvas><div id="vig"></div><div id="black"></div>
 <div id="hud">
-  <div id="top"><div id="clock"></div><div id="goal"></div><div id="night"></div></div>
+  <div id="top"><div id="clock"></div><div id="life"></div><div id="goal"></div><div id="night"></div></div>
   <div id="hosts"></div>
   <div id="belly">
     <svg viewBox="0 0 62 166" aria-hidden="true"><defs><clipPath id="ab"><path d="M31 4C47 4 57 30 57 72S47 162 31 162 5 114 5 72 15 4 31 4Z"/></clipPath></defs>
@@ -18,11 +18,12 @@
   <div id="ring"></div><div id="dot"></div><div id="prompt"></div><div id="note"></div>
 </div>
 <section class="screen" id="title"><h1>모기</h1><p id="story"></p>
-  <fieldset id="maps"><legend>날아들 곳</legend></fieldset>
+  <fieldset id="maps" class="maps"><legend>날아들 곳</legend></fieldset>
   <p id="intro"></p>
-  <dl><dt>마우스</dt><dd>보는 방향</dd><dt>W A S D</dt><dd>날기, 앉아서는 걷기</dd><dt>Space, C</dt><dd>위로, 아래로</dd><dt>Shift</dt><dd>빠르게 (소리가 커짐)</dd><dt>클릭 또는 E</dt><dd>앉기, 누르고 있으면 빨기</dd><dt>Q</dt><dd>숨과 체온, 물기 느끼기</dd><dt>V, M</dt><dd>시점 바꾸기, 소리 끄기</dd></dl>
-  <button id="start">날아오르기</button></section>
+  <dl><dt>마우스</dt><dd>보는 방향</dd><dt>W A S D</dt><dd>날기, 앉아서는 걷기</dd><dt>Space, C</dt><dd>위로, 아래로</dd><dt>Shift</dt><dd>빠르게 (소리가 커짐)</dd><dt>클릭 또는 E</dt><dd>앉기, 누르고 있으면 빨기</dd><dt>Q</dt><dd>숨과 체온, 물, 다른 모기 느끼기</dd><dt>V, M</dt><dd>시점 바꾸기, 소리 끄기</dd></dl>
+  <p id="saved" hidden></p>
+  <div class="row"><button id="carry" hidden>이어서 날기</button><button id="start">날아오르기</button></div></section>
 <section class="screen" id="pause" hidden><h2>멈춤</h2><p>모기도 벽에 앉아 쉽니다.</p><button id="resume">계속하기</button></section>
-<section class="screen" id="result" hidden><h2 id="r-head"></h2><p id="r-text"></p><dl id="r-rows"></dl><div class="row"><button id="again"></button><button id="elsewhere" class="plain">다른 곳으로</button></div></section>
+<section class="screen" id="result" hidden><h2 id="r-head"></h2><p id="r-text"></p><dl id="r-rows"></dl><p id="r-where" hidden>다음 밤에 날아갈 곳</p><fieldset id="r-maps" class="maps" hidden><legend>다음 밤에 날아갈 곳</legend></fieldset><div class="row"><button id="again"></button><button id="elsewhere" class="plain">다른 곳으로</button></div></section>
 <script type="module" src="/src/main.ts"></script>
 </body></html>

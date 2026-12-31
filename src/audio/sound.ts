@@ -1,11 +1,12 @@
 import type { Sim } from '../core/sim';
 import type { Happening } from '../core/night';
+import type { KinNote } from '../core/flock';
 import type { TrapNote } from '../core/traps';
-import { clamp, dist, len } from '../core/vec';
+import { clamp, dist, len, sub } from '../core/vec';
 
 /** 날개 소리, 심장 박동, 손바닥 소리. 모두 그 자리에서 만든다 */
 export class Sound {
-  private ctx: AudioContext | null = null; private out!: GainNode; private wing!: OscillatorNode; private wing2!: OscillatorNode; private wingGain!: GainNode; private sip!: GainNode; private noise!: AudioBuffer; private beat = 0; private rain!: GainNode; private every = 0; private brook!: GainNode; private chirp = 0; private hum!: GainNode;
+  private ctx: AudioContext | null = null; private out!: GainNode; private wing!: OscillatorNode; private wing2!: OscillatorNode; private wingGain!: GainNode; private sip!: GainNode; private noise!: AudioBuffer; private beat = 0; private rain!: GainNode; private every = 0; private brook!: GainNode; private chirp = 0; private hum!: GainNode; private peer!: OscillatorNode; private peerGain!: GainNode; private peerPan!: StereoPannerNode;
   muted = false;
   start() {
     if (this.ctx) { void this.ctx.resume(); return; }
@@ -18,9 +19,11 @@ export class Sound {
     // 맵의 배경: 개울이나 에어컨의 물결 같은 소리와 포충등의 웅웅거림
     const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = 620; b.Q.value = 0.6; this.brook = c.createGain(); this.brook.gain.value = 0; n.connect(b).connect(this.brook).connect(this.out);
     const z = c.createOscillator(); z.type = 'sawtooth'; z.frequency.value = 120; const zf = c.createBiquadFilter(); zf.type = 'lowpass'; zf.frequency.value = 900; this.hum = c.createGain(); this.hum.gain.value = 0; z.connect(zf).connect(this.hum).connect(this.out); z.start();
+    // 가장 가까이 나는 다른 모기
+    this.peer = c.createOscillator(); this.peer.type = 'sawtooth'; const pf = c.createBiquadFilter(); pf.type = 'bandpass'; pf.frequency.value = 1300; pf.Q.value = 0.9; this.peerGain = c.createGain(); this.peerGain.gain.value = 0; this.peerPan = c.createStereoPanner(); this.peer.connect(pf).connect(this.peerGain).connect(this.peerPan).connect(this.out); this.peer.start();
   }
-  quiet() { if (this.ctx) { this.wingGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); this.sip.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); for (const g of [this.rain, this.brook, this.hum]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); } }
-  update(sim: Sim, dt: number) {
+  quiet() { if (this.ctx) { this.wingGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); this.sip.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); for (const g of [this.rain, this.brook, this.hum, this.peerGain]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); } }
+  update(sim: Sim, dt: number, yaw = 0) {
     const c = this.ctx; if (!c) return; const t = c.currentTime;
     this.out.gain.setTargetAtTime(this.muted ? 0 : 0.5, t, 0.03);
     // 배가 무거울수록 날개 소리가 낮아진다
@@ -30,6 +33,10 @@ export class Sound {
     const N = sim.night, storm = N.get('storm'), snore = N.get('snore'), phone = N.get('phone'), walk = N.get('stroll');
     this.rain.gain.setTargetAtTime(storm && storm.dur - storm.t > 2 ? 0.16 : 0, t, 0.6);
     this.ambience(sim, dt, t); this.every -= dt;
+    // 암컷은 나와 비슷한 음, 수컷은 더 높은 음. 짝을 만날 때 수컷은 내 소리의 한 배 반에 음을 맞춘다
+    let near = 75, at = sim.pos, tone = 440; for (const k of sim.flock.all) { const d = dist(k.pos, sim.pos); if (k.mode === 'fly' && d < near) { near = d; at = k.pos; tone = (425 + len(k.vel) * 0.9) * (1 - k.load * 0.22); } }
+    if (sim.flock.males) { const d = Math.max(4, dist(sim.map.swarm, sim.pos) - 14); if (d < near) { near = d; at = sim.map.swarm; const u = sim.flock.courting > 0 && !sim.mated ? 1 : 0; tone = u ? hz * 1.5 : 640 + 30 * Math.sin(sim.t * 2.2); } }
+    const to = sub(at, sim.pos), side = (to.x * Math.cos(yaw) - to.z * Math.sin(yaw)) / Math.max(1, len(to)); this.peer.frequency.setTargetAtTime(tone, t, 0.25); this.peerPan.pan.setTargetAtTime(clamp(side, -0.9, 0.9), t, 0.08); this.peerGain.gain.setTargetAtTime(sim.end ? 0 : 0.075 * (1 - near / 75) ** 2, t, 0.08);
     if (this.every <= 0) {
       this.every = 0.4;
       if (snore) { this.burst(95, 210, 1.5, 0.9, 3, true); this.every = 4.19; } // 숨 쉬는 박자와 같다
@@ -51,6 +58,7 @@ export class Sound {
     const f = 3900 + Math.random() * 700; for (let i = 0; i < 4; i++) this.tone(f, f, 0.045, 0.012, 'sine', i * 0.062); this.chirp = 0.7 + Math.random() * 1.3;
   }
   private croak(k: number, pitch: number) { for (let i = 0; i < 5; i++) this.tone(330 * pitch, 250 * pitch, 0.035, k, 'square', i * 0.032); }
+  kin(n: KinNote) { if (n === 'mated') [660, 880, 990].forEach((f, i) => this.tone(f, f, 0.3, 0.09, 'triangle', i * 0.12)); if (n === 'raft') this.tone(520, 700, 0.2, 0.05, 'sine'); }
   trap(n: TrapNote) {
     if (n === 'web') this.tone(420, 160, 0.25, 0.14, 'triangle'); if (n === 'free') this.tone(220, 620, 0.18, 0.12, 'triangle'); if (n === 'croak') this.croak(0.3, 0.8);
     if (n === 'lick') { this.burst(500, 2600, 0.09, 1.4, 1, true); if (this.ctx) this.thud(0.05, 0.7); } if (n === 'pull') this.tone(180, 240, 0.4, 0.08, 'sawtooth'); if (n === 'zap') { this.burst(5200, 1400, 0.3, 2.6, 0.7, false); this.tone(1900, 90, 0.28, 0.35, 'sawtooth'); }

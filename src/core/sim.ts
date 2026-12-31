@@ -1,5 +1,7 @@
 import { C, HostId, TEMPER, ZONES, ZoneId } from './config';
 import { HOSTS, HostDef, LAID, Limb } from './hosts';
+import { Company, Flock, Kin, KinNote } from './flock';
+import type { Brood } from './life';
 import { V3, add, clamp, dist, dot, facing, len, mul, norm, rng, sub, toWorld, v } from './vec';
 import { GameMap, MAPS, MapId } from './maps';
 import { Happening, Night } from './night';
@@ -15,12 +17,15 @@ export interface Input {
 }
 export const idle = (): Input => ({ x: 0, z: 0, y: 0, yaw: Math.PI / 2, pitch: 0, boost: false, act: false, jump: false });
 
-export interface Strike { host: HostState; limb: Limb; target: V3; t: number; warn: number; air: boolean; done: boolean }
-export interface HostState { def: HostDef; itch: number; alert: number; awake: number; left: number; taken: number; coolIn: number; swatIn: number }
+export interface Strike { host: HostState; limb: Limb; target: V3; t: number; warn: number; air: boolean; done: boolean; /** 내가 아니라 다른 모기를 노린다 */ prey?: Kin }
+export interface HostState { def: HostDef; itch: number; alert: number; awake: number; left: number; taken: number; coolIn: number; swatIn: number; /** 전에 물려서 조심하는 정도 0~2 */ wary: number }
+/** calm: 밤에 아무 일도 일어나지 않는다 (규칙 하나씩 시험할 때). 나머지는 생애(life.ts)가 정한다 */
+export interface SimOptions { calm?: boolean; map?: MapId; company?: Company; mated?: boolean; blood?: number; afloat?: boolean; brood?: Brood; wary?: Partial<Record<HostId, number>> }
 export type Event =
   | { type: 'land'; hit: Hit } | { type: 'takeoff' } | { type: 'warn'; strike: Strike } | { type: 'slap'; strike: Strike; near: boolean }
   | { type: 'wake' | 'sleep' | 'drained'; host: HostState } | { type: 'full' } | { type: 'end'; won: boolean }
-  | { type: 'happen'; h: Happening } | { type: 'thunder' } | { type: 'toss'; host: HostDef } | { type: 'trap'; note: TrapNote };
+  | { type: 'happen'; h: Happening } | { type: 'thunder' } | { type: 'toss'; host: HostDef } | { type: 'trap'; note: TrapNote }
+  | { type: 'kin'; note: KinNote; kin?: Kin; host?: HostState };
 export type End = 'eggs' | HostId | 'dawn' | 'spider' | 'frog' | 'zap';
 
 export class Sim {
@@ -38,7 +43,11 @@ export class Sim {
   laying = 0;
   eggs = 0;
   end: End | null = null;
-  hosts: HostState[] = HOSTS.map((def) => ({ def, itch: 0, alert: 0, awake: 0, left: TEMPER[def.id].supply, taken: 0, coolIn: 0, swatIn: 0 }));
+  hosts: HostState[];
+  /** 짝짓기를 했는가. 평생 한 번이면 된다 */
+  mated: boolean;
+  /** 짝을 찾는 밤은 해 질 무렵에 시작한다 */
+  readonly dusk: boolean;
   strikes: Strike[] = [];
   events: Event[] = [];
   private rand: () => number;
@@ -47,20 +56,24 @@ export class Sim {
   readonly map: GameMap;
   readonly night: Night;
   readonly trap: Trap;
+  readonly flock: Flock;
+  readonly brood: Brood;
   /** 사람이 마지막으로 물린 자리 */
   private bite: Pin | null = null;
 
-  /** calm: 밤에 아무 일도 일어나지 않는다 (규칙 하나씩 시험할 때) */
-  constructor(seed = 1, o: { calm?: boolean; map?: MapId } = {}) {
+  constructor(seed = 1, o: SimOptions = {}) {
     this.map = MAPS[o.map ?? 'bedroom']; enter(this.map); this.rand = rng(seed); this.night = new Night(seed, o.calm); this.trap = new Trap(this.map.trap);
+    this.hosts = HOSTS.map((def) => ({ def, itch: 0, alert: 0, awake: 0, left: TEMPER[def.id].supply, taken: 0, coolIn: 0, swatIn: 0, wary: o.wary?.[def.id] ?? 0 }));
+    this.flock = new Flock(seed, o.company ?? null); this.brood = o.brood ?? { rafts: 0, larvae: 0, pupae: 0, grow: 0, adults: 0 }; this.mated = o.mated ?? true; this.dusk = !this.mated; this.blood = o.blood ?? 0;
     this.pos = { ...this.map.spawn }; this.vel = mul(facing(this.map.yaw, 0), 40);
+    if (o.afloat) { const w = this.map.water; this.pos = v(w.x - 7, w.y + 1, w.z - 6); this.land(probe(this.pos)); this.events.length = 0; }
   }
 
   get load() { return this.blood / C.maxBlood; }
   get topSpeed() { return C.speed * (1 - C.loadSlow * this.load); }
   /** 물어 본 상대의 수 */
   get tasted() { return this.hosts.filter((h) => h.taken >= C.tasted).length; }
-  get canLay() { return this.blood >= C.eggBlood; }
+  get canLay() { return this.mated && this.blood >= C.eggBlood; }
 
   step(inp: Input, dt = C.dt) {
     if (this.end) return;
@@ -72,6 +85,7 @@ export class Sim {
     this.night.step(this, dt);
     setStage(this.night.stage);
     if (hold && this.mode === 'sit') this.ride(hold);
+    this.flock.step(this, dt);
     this.trap.step(this, inp, dt);
     if (this.end) return;
     if (this.trap.stuck) this.feeding = false; else if (this.mode === 'fly') this.fly(inp, dt); else this.sit(inp, dt);
@@ -186,7 +200,7 @@ export class Sim {
       this.blood += q; host.left -= q; host.taken += q;
       if (before < C.eggBlood && this.blood >= C.eggBlood) this.events.push({ type: 'full' });
       if (host.left <= 1e-6) { host.left = 0; this.events.push({ type: 'drained', host }); }
-      host.itch += zone.itch * (1 + C.itchRamp * this.suck) * (host.awake > 0 ? C.awakeItch : 1) * dt;
+      host.itch += zone.itch * (1 + C.itchRamp * this.suck) * (1 + C.crowd * this.flock.on(host)) * (host.awake > 0 ? C.awakeItch : 1) * dt;
       host.coolIn = C.itchCoolDelay;
     } else this.suck = 0;
 
@@ -205,7 +219,7 @@ export class Sim {
     if (h.coolIn <= 0) h.itch = Math.max(0, h.itch - C.itchCool * dt);
     const near = dist(this.pos, h.def.head);
     const hear = k.hearing * this.night.hearing(h.def.id);
-    if (flying && near < hear) h.alert += k.annoy * (1 - near / hear) * (inp.boost ? 2 : 1) * dt;
+    if (flying && near < hear) h.alert += k.annoy * (1 + 0.15 * h.wary) * (1 - near / hear) * (inp.boost ? 2 : 1) * dt;
     else h.alert = Math.max(0, h.alert - k.calm * dt);
 
     const busy = this.strikes.some((s) => s.host === h);
@@ -228,8 +242,14 @@ export class Sim {
     }
   }
 
+  /** 다른 모기를 때리러 간다. 손이 바쁘면 0, 아니면 예고 시간 */
+  swat(h: HostState, prey: Kin): number {
+    if (this.strikes.some((s) => s.host === h)) return 0;
+    const limb = h.def.limbs.filter((l) => l.guards.includes(prey.group)).sort((a, b) => dist(a.from, prey.pos) - dist(b.from, prey.pos))[0] ?? h.def.limbs[0];
+    this.launch(h, limb, false, prey.pos); const s = this.strikes[this.strikes.length - 1]; s.prey = prey; h.alert += TEMPER[h.def.id].strikeAlert * 0.4; return s.warn;
+  }
   private launch(host: HostState, limb: Limb, air: boolean, target = this.pos) {
-    const s: Strike = { host, limb, target: { ...target }, t: 0, warn: TEMPER[host.def.id].warn * (0.95 + this.rand() * 0.25), air, done: false };
+    const s: Strike = { host, limb, target: { ...target }, t: 0, warn: TEMPER[host.def.id].warn * (0.95 + this.rand() * 0.25) * (1 - 0.05 * host.wary), air, done: false };
     this.strikes.push(s);
     this.events.push({ type: 'warn', strike: s });
   }
@@ -240,11 +260,12 @@ export class Sim {
       // 공중을 때릴 때는 마지막 0.3초 전까지 따라온다
       if (s.air && s.t < s.warn - 0.3 && dist(this.pos, s.limb.from) < s.limb.reach) s.target = { ...this.pos };
       // 움직이는 몸을 타고 있으면 몸과 함께 옮겨 간 자리를 때린다
-      if (!s.air && !s.done && this.on?.host === s.host.def && this.night.moves(s.host.def.id, this.on.group) && dist(this.pos, s.target) < 12) s.target = { ...this.pos };
+      if (s.prey && !s.done && s.prey.host === s.host && s.prey.mode === 'sit') s.target = { ...s.prey.pos };
+      else if (!s.air && !s.done && !s.prey && this.on?.host === s.host.def && this.night.moves(s.host.def.id, this.on.group) && dist(this.pos, s.target) < 12) s.target = { ...this.pos };
       if (s.done || s.t < s.warn) continue;
       s.done = true;
       const d = dist(this.pos, s.target), r = TEMPER[s.host.def.id].hitR;
-      this.events.push({ type: 'slap', strike: s, near: d < r * 3 });
+      this.events.push({ type: 'slap', strike: s, near: d < r * 3 }); this.flock.slap(this, s.host, s.target);
       if (d < r) { this.finish(s.host.def.id); return; }
       if (d < r * 3 && this.mode === 'fly') this.vel = add(this.vel, norm(sub(this.pos, s.target)), 120 * (1 - d / (r * 3)));
     }

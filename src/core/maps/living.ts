@@ -8,6 +8,7 @@ export const living: GameMap = {
   id: 'living', name: '거실', intro: '베란다 문이 한 뼘 열려 있습니다. 어항 옆 구석의 거미줄에 걸리면 거미가 오기 전에 버둥거려 빠져나오세요.',
   waterName: '장식장 위 어항', waterOn: '어항', tableName: '탁자',
   size: v(290, 245, 210), open: false, spawn: v(276, 150, -60), yaw: Math.PI / 2 + 0.1,
+  swarm: v(-60, 180, -20), nursery: { rate: 0.02, why: '금붕어가 장구벌레를 먹습니다' },
   water: v(-262, 95.6, 62), phone, coil, lamp: v(190, 150, 172),
   breeze: { at: v(-240, 152, -60), aim: Math.PI / 2, tilt: -0.14 },
   window: { z0: -112, z1: 62, y0: 5, y1: 214 }, gust: { from: v(290, 120, -25), dir: v(-1, 0, 0) },

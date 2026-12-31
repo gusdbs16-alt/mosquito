@@ -4,6 +4,7 @@ import './ui/style.css';
 import { Sound } from './audio/sound';
 import { C, ZONES } from './core/config';
 import { Input, Sim, idle } from './core/sim';
+import { Life, goTo, heir, isOld, newLife, nightOf, rest } from './core/life';
 import { MAPS, MapId } from './core/maps';
 import { clamp } from './core/vec';
 import { distance, probe } from './core/world';
@@ -24,16 +25,21 @@ const keys = new Set<string>();
 
 /** 가장 많이 낳은 알. 침실은 맵이 하나일 때의 기록을 이어 쓴다 */
 const record = (m: MapId) => (m === 'bedroom' ? 'mosquito.best' : `mosquito.best.${m}`), best = (m: MapId) => Number(stored(record(m))) || 0;
-function title() { sim = new Sim(1, { map }); yaw = sim.map.yaw; pitch = -0.16; state = 'title'; hud.picker(map, best, (m) => { map = m; keep('mosquito.map', m); sim = new Sim(1, { map }); yaw = sim.map.yaw; }); hud.show('title'); }
+/** 지금 살고 있는 생애와, 이 밤이 끝나면 이어질 생애. 밤이 끝날 때마다 저장한다 */
+let life: Life = newLife(map), next: Life | null = null;
+const saved = (): Life | null => { try { const l = JSON.parse(stored('mosquito.life') ?? 'null') as Life | null; return l && l.map in MAPS && Array.isArray(l.clutches) ? l : null; } catch { return null; } };
+const save = (l: Life | null) => keep('mosquito.life', JSON.stringify(l));
+function title() { sim = new Sim(1, { map }); yaw = sim.map.yaw; pitch = -0.16; state = 'title'; document.body.classList.remove('dead'); hud.picker(map, best, (m) => { map = m; keep('mosquito.map', m); sim = new Sim(1, { map }); yaw = sim.map.yaw; }, saved()); hud.show('title'); }
 function lock() { if (!botMode) { try { void Promise.resolve(canvas.requestPointerLock()).catch(() => {}); } catch { /* 잠금을 못 쓰면 끌어서 본다 */ } } }
-function start() {
-  sim = new Sim(Number(q.get('seed')) || (Date.now() & 0xffff), { calm: q.has('calm'), map }); bot = new Bot(); yaw = sim.map.yaw; pitch = -0.16; acc = 0; keys.clear(); mouse = false; aim = 0;
-  view.reset(); state = 'play'; hud.show(null); hud.say('Q를 누르면 숨과 체온이 보입니다'); sound.start(); lock();
+function start(l: Life = newLife(map)) {
+  life = l; map = l.map; const o = nightOf(l); if (q.has('calm')) Object.assign(o, { calm: true, company: undefined, mated: true });
+  sim = new Sim(Number(q.get('seed')) ? Number(q.get('seed')) + l.night - 1 + (l.gen - 1) * 100 : Date.now() & 0xffff, o); bot = new Bot(); yaw = sim.map.yaw; pitch = -0.16; acc = 0; keys.clear(); mouse = false; aim = 0;
+  view.reset(); state = 'play'; document.body.classList.remove('dead'); hud.show(null); hud.begin(l, sim); sound.start(); lock();
 }
 function pause() { if (state !== 'play') return; state = 'pause'; keys.clear(); mouse = false; hud.show('pause'); sound.quiet(); }
 function resume() { state = 'play'; hud.show(null); sound.start(); lock(); last = performance.now(); }
 
-document.getElementById('start')!.onclick = start; document.getElementById('again')!.onclick = start; document.getElementById('resume')!.onclick = resume; document.getElementById('elsewhere')!.onclick = title;
+document.getElementById('start')!.onclick = () => start(); document.getElementById('carry')!.onclick = () => start(saved() ?? undefined); document.getElementById('again')!.onclick = () => start(next ?? undefined); document.getElementById('resume')!.onclick = resume; document.getElementById('elsewhere')!.onclick = title;
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) pause(); });
 addEventListener('blur', () => { if (!q.has('test')) pause(); });
 addEventListener('mousemove', (e) => {
@@ -75,8 +81,11 @@ function events() {
       sound.trap(e.note); if (e.note === 'lick' || e.note === 'zap') view.thump(0.8);
       const s = { web: '거미줄에 걸렸습니다. 거미가 옵니다', free: '빠져나왔습니다', croak: '개구리가 노려봅니다', lick: '', pull: '포충등이 끌어당깁니다', zap: '' }[e.note]; if (s) hud.say(s);
     }
+    if (e.type === 'kin') { hud.kin(e.note, sim, e.kin, e.host); sound.kin(e.note); }
     if (e.type === 'full') hud.say('알을 낳을 만큼 모았습니다. 더 모으면 알이 늘지만 몸이 무거워집니다');
-    if (e.type === 'end') { document.body.classList.toggle('dead', sim.end !== 'eggs' && sim.end !== 'dawn'); sound.end(e.won); sound.quiet(); const b = Math.max(best(map), sim.eggs); keep(record(map), String(b)); state = 'result'; hud.result(sim, b); setTimeout(() => { if (state === 'result') { hud.show('result'); document.exitPointerLock?.(); } }, 900); }
+    if (e.type === 'end') { document.body.classList.toggle('dead', sim.end !== 'eggs' && sim.end !== 'dawn'); sound.end(e.won); sound.quiet(); const b = Math.max(best(map), sim.eggs); keep(record(map), String(b)); state = 'result';
+      const after = rest(life, sim), old = !!after && isOld(after); next = after && !old ? after : heir(after ?? life); save(next); hud.result(sim, b, life, next, old, (m) => { next = goTo(after!, m); save(next); });
+      setTimeout(() => { if (state === 'result') { hud.show('result'); document.exitPointerLock?.(); if (botMode) setTimeout(() => { if (state === 'result') start(next ?? undefined); }, 5000); } }, 900); }
   }
   sim.events.length = 0;
 }
@@ -89,14 +98,14 @@ function frame(now: number) {
     while (acc >= C.dt) { sim.step(input()); acc -= C.dt; }
     if (aim > 0) { aim -= dt; pitch += (-0.62 - pitch) * Math.min(1, dt * 6); }
     if (botMode && sim.mode === 'fly') pitch += (-0.25 - pitch) * Math.min(1, dt * 3);
-    events(); hud.update(sim, dt, !!on('KeyQ')); if (sim.end === null) sound.update(sim, dt);
+    events(); hud.update(sim, dt, !!on('KeyQ')); if (sim.end === null) sound.update(sim, dt, yaw);
   }
   if (state === 'title') { sim.t += dt; view.render(sim, yaw + Math.sin(now / 5000) * 0.1, pitch, false, dt); }
   else view.render(sim, yaw, pitch, state === 'play' && !!on('KeyQ'), state === 'pause' ? 0 : dt);
   requestAnimationFrame(frame);
 }
 // 시험과 화면 확인용 손잡이
-if (q.has('test') || botMode) Object.assign(window, { mosquito: { get sim() { return sim; }, get state() { return state; }, get frames() { return frames; }, get least() { return least; }, view, distance, probe, spots: () => Object.fromEntries([...SPOTS, 'many:fur', 'milk:knit', 'many:petPad'].filter((n) => { try { return spot(n); } catch { return false; } }).map((n) => [n, (({ p, n: u }) => ({ x: p.x + u.x * NEAR, y: p.y + u.y * NEAR, z: p.z + u.z * NEAR }))(spot(n))])), look: (y: number, p: number) => { yaw = y; pitch = p; aim = 0; } } });
+if (q.has('test') || botMode) Object.assign(window, { mosquito: { get sim() { return sim; }, get state() { return state; }, get life() { return life; }, get next() { return next; }, begin: (l: Life) => start(l), newLife, get frames() { return frames; }, get least() { return least; }, view, distance, probe, spot: (n: string) => { try { const { p, n: u } = spot(n); return [p.x + u.x * NEAR, p.y + u.y * NEAR, p.z + u.z * NEAR, u.x, u.y, u.z]; } catch { return null; } }, spots: () => Object.fromEntries([...SPOTS, 'many:fur', 'milk:knit', 'many:petPad'].filter((n) => { try { return spot(n); } catch { return false; } }).map((n) => [n, (({ p, n: u }) => ({ x: p.x + u.x * NEAR, y: p.y + u.y * NEAR, z: p.z + u.z * NEAR }))(spot(n))])), look: (y: number, p: number) => { yaw = y; pitch = p; aim = 0; } } });
 title();
 if (botMode) start();
 requestAnimationFrame(frame);

@@ -57,6 +57,21 @@ export const C = {
   zapReach: 90,
   zapPull: 62,         // 포충등 바로 앞에서 끌리는 속도
 
+  // 다른 모기와 한 생애. 자연의 값: 알은 이틀 안에 깨고 7~10일이면 어른이 된다. 암컷은 사흘쯤마다 피를 찾는다
+  kinItch: 0.55,       // 다른 모기가 물 때 쌓이는 가려움
+  kinDodge: 0.6,       // 다른 모기가 손을 피할 확률
+  crowd: 0.2,          // 같은 상대를 무는 모기 한 마리마다 더 가려워하는 정도
+  swarmR: 16,          // 수컷 무리의 크기
+  mateTime: 2.5,       // 무리 속에서 짝을 만나기까지
+  eggDays: 3,          // 피가 알이 되는 날수
+  hatch: 2, pupa: 8, grown: 10,
+  lifeDays: 21,        // 암컷의 수명
+  old: 14,             // 어른이 된 자손이 곁에 남는 날수
+  waryMax: 2,
+
+  /** 침이 닿는 털 길이(cm). 털은 누워 있어 길이보다 얇다 */
+  snout: 0.65,
+
   fanWind: 170,        // 선풍기 바로 앞 바람 속도
   fanReach: 330,
   fanSpread: 0.26,     // 바람 원뿔 (라디안)
@@ -95,6 +110,8 @@ export const ZONES = {
   foot: { name: '발', flow: 2.2, itch: 0.12 },
   petNose: { name: '코', flow: 4.6, itch: 0.36 },
   petEar: { name: '귀', flow: 3.4, itch: 0.22 },
+  petLid: { name: '눈꺼풀', flow: 3.0, itch: 0.34 },
+  petLip: { name: '입가', flow: 3.8, itch: 0.27 },
   petPaw: { name: '발', flow: 2.4, itch: 0.14 },
   petPad: { name: '발바닥', flow: 3.2, itch: 0.2 },
   petBelly: { name: '배', flow: 3.6, itch: 0.17 },

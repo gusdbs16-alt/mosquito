@@ -17,7 +17,7 @@ export const NEAR = 1.1;
 export interface Spot { p: V3; n: V3; pin?: Pin }
 const found = new Map<string, Spot>();
 /** 'human:arm:armL'(상대:자리:몸의 부분)처럼 부르면 날아가 앉기 좋은 곳을 찾는다. 사방에서 선을 쏘아 닿은 점 가운데 같은 자리가 가장 넓게 모인 곳 */
-export function spot(name: string): Spot { return found.get(`${MAP.id}/${name}`) ?? atRest(() => search(name)); }
+export function spot(name: string): Spot { if (name === 'swarm') return { p: MAP.swarm, n: v() }; return found.get(`${MAP.id}/${name}`) ?? atRest(() => search(name)); }
 /** 몸이 움직인 뒤의 자리 */
 export const live = (s: Spot): Spot => (s.pin ? { ...s, ...pinned(s.pin) } : s);
 function search(name: string): Spot {
@@ -61,12 +61,14 @@ export class Bot {
     enter(sim.map);
     const inp = idle();
     inp.yaw = this.yaw;
+    if (!sim.mated && this.plan[0] !== 'swarm') this.plan.unshift('swarm'); if (sim.mated && this.plan[0] === 'swarm') this.plan.shift(); // 짝짓기부터
     const threat = sim.strikes.some((s) => !s.done && dist(s.target, sim.pos) < TEMPER[s.host.def.id].hitR * 2);
     this.react = threat ? this.react + dt : 0;
     const name = this.plan[0], at = live(spot(name)), goal = add(at.p, at.n, NEAR);
 
     if (sim.mode === 'sit') {
       if (this.react > 0.25) { inp.jump = true; this.away = 2.5; return inp; }
+      if (name === 'swarm') { inp.jump = true; return inp; }
       if (name === 'water') { inp.act = sim.on?.look === 'water'; inp.jump = !inp.act; return inp; }
       const h = sim.hosts.find((q) => q.def === sim.on?.host);
       if (!h || !sim.on?.zone || ZONES[sim.on.zone].flow === 0) { inp.jump = true; return inp; }
@@ -80,7 +82,7 @@ export class Bot {
     this.away -= dt;
     const p = sim.pos, flat = Math.hypot(goal.x - p.x, goal.z - p.z);
     if (this.away > 0) { inp.y = 1; return inp; }
-    const cruise = 172, busy = at.pin?.g.pet && sim.night.walking(at.pin.g.pet.def.id); // 걷는 동물은 다시 누울 때까지 위에서 기다린다
+    const cruise = name === 'swarm' ? goal.y : 172, busy = at.pin?.g.pet && sim.night.walking(at.pin.g.pet.def.id); // 걷는 동물은 다시 누울 때까지 위에서 기다린다
     let to: V3;
     if (flat > 2.5 || busy) to = p.y < cruise - 12 && flat > 25 ? v(p.x, cruise, p.z) : v(goal.x, cruise, goal.z);
     else to = v(goal.x, goal.y, goal.z);
@@ -90,7 +92,7 @@ export class Bot {
     const fx = -Math.sin(inp.yaw), fz = -Math.cos(inp.yaw), rx = Math.cos(inp.yaw), rz = -Math.sin(inp.yaw);
     inp.z = ((d.x * fx + d.z * fz) / l) * s; inp.x = ((d.x * rx + d.z * rz) / l) * s; inp.y = (d.y / l) * s;
     const hit = probe(p);
-    inp.act = dist(p, goal) < 0.9 && hit.d < 4 && Math.floor(sim.t * 10) % 2 === 0;
+    inp.act = name !== 'swarm' && dist(p, goal) < 0.9 && hit.d < 4 && Math.floor(sim.t * 10) % 2 === 0;
     return inp;
   }
 }

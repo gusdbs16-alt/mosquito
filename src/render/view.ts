@@ -7,6 +7,8 @@ import { distance } from '../core/world';
 import { shared } from './detail';
 import { HostsView } from './hosts';
 import { Mosquito } from './mosquito';
+import { BroodView } from './brood';
+import { FlockView } from './flock';
 import { Plume } from './plume';
 import { Room } from './room';
 
@@ -19,7 +21,7 @@ export class View {
   free: [THREE.Vector3Tuple, THREE.Vector3Tuple] | null = null;
   /** 시험용: 번개를 이 밝기로 붙잡아 둔다 */
   hold = 0;
-  private scene = new THREE.Scene(); private room!: Room; private rooms = new Map<MapId, Room>(); readonly hosts = new HostsView(); private bug = new Mosquito(); private plume = new Plume();
+  private scene = new THREE.Scene(); private room!: Room; private rooms = new Map<MapId, Room>(); readonly hosts = new HostsView(); private bug = new Mosquito(); private plume = new Plume(); readonly flock = new FlockView(); private brood = new BroodView();
   private eye = new THREE.PointLight(0xffe9d2, 0, 90, 1.6); private guide = new THREE.PointLight(0x7fd0ff, 0, 70, 2);
   private sense = 0; private roll = 0; private back = 0; private bite = 0; private shake = 0; private up = new THREE.Vector3(0, 1, 0);
 
@@ -28,7 +30,7 @@ export class View {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.25;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = true;
     this.scene.background = new THREE.Color(0x070a12);
-    this.scene.add(this.hosts.root, this.bug.root, this.bug.own, this.plume.points, this.eye, this.guide);
+    this.scene.add(this.hosts.root, this.bug.root, this.bug.own, this.plume.points, this.flock.root, this.brood.root, this.eye, this.guide);
     // 모기 몸은 layer 1. 빛은 두 층을 모두 비춘다
     this.scene.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(1); });
     addEventListener('resize', () => this.resize()); this.resize();
@@ -38,7 +40,7 @@ export class View {
     if (this.room?.map === map) return;
     if (this.room) this.room.root.visible = false;
     let r = this.rooms.get(map.id); if (!r) { r = new Room(map); this.rooms.set(map.id, r); this.scene.add(r.root); r.root.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(1); }); }
-    this.room = r; r.root.visible = true; this.guide.position.set(map.water.x - 6, map.water.y + 9, map.water.z - 6); this.reset();
+    this.room = r; r.root.visible = true; this.reset();
   }
   private resize() {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); this.renderer.setSize(innerWidth, innerHeight, false);
@@ -61,7 +63,9 @@ export class View {
     if (this.hosts.update(sim, t, dt, this.camera.position)) this.renderer.shadowMap.needsUpdate = true;
     this.plume.update(t, dt, this.sense, (p) => sim.night.gust(p));
     this.eye.position.set(sim.pos.x + sim.up.x * 3, sim.pos.y + 3, sim.pos.z + sim.up.z * 3); this.eye.intensity = (sit ? 5 : 13) * (1 - this.sense * 0.7);
-    this.guide.intensity = sim.canLay ? 260 + 150 * Math.sin(t * 2.4) : 0;
+    this.brood.update(sim, t, dt);
+    const G = sim.mated ? sim.map.water : sim.map.swarm; if (sim.mated) this.guide.position.set(G.x - 6, G.y + 9, G.z - 6); else this.guide.position.set(G.x, G.y, G.z);
+    this.guide.intensity = sim.canLay || !sim.mated ? 260 + 150 * Math.sin(t * 2.4) : 0;
 
     this.back += ((this.third ? 1 : 0) - this.back) * Math.min(1, dt * 8);
     const f = facing(yaw, pitch), up = sit ? sim.up : v(0, 1, 0);
@@ -72,6 +76,7 @@ export class View {
     const side = (sim.vel.x * Math.cos(yaw) - sim.vel.z * Math.sin(yaw)) / C.speed; this.roll += (-side * 0.16 - this.roll) * Math.min(1, dt * 6);
     this.camera.up.copy(this.up).applyAxisAngle(new THREE.Vector3(f.x, f.y, f.z), -this.roll);
     this.camera.lookAt(this.camera.position.x + f.x, this.camera.position.y + f.y, this.camera.position.z + f.z);
+    this.flock.update(sim, t, this.sense, this.free ? new THREE.Vector3(...this.free[0]) : this.camera.position);
     if (this.free) { this.camera.up.set(0, 1, 0); this.camera.position.set(...this.free[0]); this.camera.lookAt(...this.free[1]); this.camera.layers.set(0); this.renderer.autoClear = true; this.renderer.render(this.scene, this.camera); return; }
     const fp = this.back < 0.4; this.bug.update(sim, yaw, t, fp);
     this.bug.own.position.copy(this.camera.position); this.bug.own.quaternion.copy(this.camera.quaternion);
