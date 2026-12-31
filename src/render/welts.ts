@@ -25,8 +25,8 @@ float weltH(vec3 w){ float h=0.; for(int i=0;i<uWeltN;i++){ float s=uWelt[i].w, 
 // x: 솟은 살, y: 둘레의 붉은 기, z: 침 자국
 vec3 weltAt(vec3 w){ vec3 o=vec3(0.); float n=.5+.25*sin(w.x*2.9+w.z*1.7)+.25*sin(w.z*3.7-w.y*2.3+1.);
   for(int i=0;i<uWeltN;i++){ float s=uWelt[i].w, d=distance(w,uWelt[i].xyz), a=weltCore(s), k=smoothstep(.02,.3,s);
-    o=max(o,k*vec3(smoothstep(a*1.05,a*.55,d),smoothstep(a*(2.3+.7*n),a*.8,d),smoothstep(.13,.06,d))); } return o; }
-vec3 weltTint(vec3 c, vec3 q){ c=mix(c,vec3(.74,.045,.04)*(.55+.6*dot(c,vec3(.33))),q.y*.86); c=mix(c,vec3(1.,.27,.2),q.x*.78); return mix(c,vec3(.2,.004,.006),q.z*.9); }
+    o=max(o,k*vec3(smoothstep(a*1.05,a*.55,d),pow(smoothstep(a*(1.55+.4*n),a*.7,d),1.4),smoothstep(.075,.035,d))); } return o; }
+vec3 weltTint(vec3 c, vec3 q){ const float R=${C.weltRed.toFixed(2)}; vec3 red=c*vec3(1.02,.42,.38); c=mix(c,red,q.y*R*1.3); c=mix(c,c*vec3(1.1,.86,.82)+vec3(.05,.012,.008),q.x*R); return mix(c,vec3(.2,.01,.01),q.z*.8); }
 `;
 /** 다른 재질에도 자국을 입힌다. 표면이 솟고 붉어지며, 털은 자국 위에서 눕는다. k: 붉은 정도 (검은 코는 덜 붉다) */
 export function addWelts<T extends THREE.Material>(m: T, fur = false, k = 1): T {

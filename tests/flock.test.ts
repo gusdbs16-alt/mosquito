@@ -3,7 +3,7 @@ import { C } from '../src/core/config';
 import { MAPS, MAP_IDS } from '../src/core/maps';
 import { Sim, SimOptions, idle } from '../src/core/sim';
 import { enter } from '../src/core/stage';
-import { dist, v } from '../src/core/vec';
+import { dist, dot, facing, len, sub, v } from '../src/core/vec';
 import { distance } from '../src/core/world';
 import { Bot } from '../src/dev/bot';
 
@@ -23,6 +23,10 @@ describe.each(MAP_IDS)('%s', (map) => {
     }); }
     console.log(map, JSON.stringify(n), worst.toFixed(2));
     expect(n.bite).toBeGreaterThan(14); expect(n.chased).toBeGreaterThan(2); expect(n.dead ?? 0).toBeGreaterThan(0); expect(n.dead).toBeLessThan(12); expect(n.raft).toBeGreaterThan(1); expect(worst, deepest).toBeGreaterThan(-0.1);
+  });
+  test('밤이 시작될 때 다른 모기는 내 눈앞에 떠 있다', () => {
+    enter(MAPS[map]); const f = facing(MAPS[map].yaw, 0), all = make(1, { map, company: { wild: 5, daughters: 3, gravid: 1 } }).flock.all;
+    let front = 0; for (const k of all) { const d = sub(k.pos, MAPS[map].spawn); expect(distance(k.pos), k.name).toBeGreaterThan(3); if (dot(d, f) > 0.75 * len(d)) front++; } expect(front).toBeGreaterThanOrEqual(all.length - 1);
   });
   test('수컷 무리는 트인 곳에 있고, 그 안을 날면 짝을 만난다', () => {
     enter(MAPS[map]); for (let i = 0; i < 14; i++) for (let t = 0; t < 40; t += 0.7) expect(distance(make(1, { map }).flock.male(i, t)), `${i} ${t}`).toBeGreaterThan(3);

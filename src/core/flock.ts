@@ -4,7 +4,7 @@ import { shakes } from './bend';
 import { Group, Limb, sdGroup, zoneOf } from './hosts';
 import type { HostState, Sim } from './sim';
 import { Pin, pin, pinned } from './stage';
-import { V3, add, dist, dot, len, mul, rng, sub, v } from './vec';
+import { V3, add, dist, dot, facing, len, mul, rng, sub, v } from './vec';
 import type { Welt } from './welts';
 import { MAP, distance, normal, probe } from './world';
 
@@ -42,11 +42,16 @@ export class Flock {
     this.rand = rng(seed * 31337 + 5); this.males = o ? MALES : 0; if (!o) return;
     const first = Math.floor(this.rand() * NAMES.length);
     for (let i = 0; i < o.wild + o.daughters; i++) {
-      const s = MAP.spawn, pos = v(s.x, s.y + 6 + i * 4, s.z), daughter = i >= o.wild;
+      const daughter = i >= o.wild, pos = this.start(i);
       this.all.push({ name: NAMES[(first + i) % NAMES.length], kind: daughter ? 'daughter' : 'wild', pos, vel: v(), up: v(0, 1, 0), yaw: 0, mode: 'fly', load: 0, feeding: false, task: i < o.gravid ? 'water' : 'blood', host: null, group: '', zone: null, itch: 0, goal: null, pin: null,
         bold: 0.62 + this.rand() * 0.62, full: 0.45 + this.rand() * 0.4, t: 0, lost: 0, dodge: Infinity, pause: i * 5 + this.rand() * 6, room: 0, welt: null });
       if (i < o.gravid) this.all[i].load = 0.6;
     }
+  }
+  /** 밤이 시작되는 자리: 내 눈앞에 부채꼴로 떠 있다 */
+  private start(i: number): V3 {
+    const s = MAP.spawn, f = facing(MAP.yaw, 0), side = (i % 2 ? 1 : -1) * (9 + i * 5), at = (k: number) => v(s.x + (f.x * (42 + i * 13) - f.z * side) * k, s.y + (4 + (i % 3) * 6) * k, s.z + (f.z * (42 + i * 13) + f.x * side) * k);
+    for (let k = 1; k > 0.1; k -= 0.15) if (distance(at(k)) > 4) return at(k); return v(s.x, s.y + 6 + i * 4, s.z);
   }
   /** i번째 수컷이 t초에 있는 곳. 서로 엇갈려 위아래로 춤춘다 */
   male(i: number, t: number): V3 {
@@ -67,7 +72,10 @@ export class Flock {
   /** 짝을 만나기까지 남은 정도 0~1 */
   get courting() { return this.met / C.mateTime; }
 
-  private fall(k: Kin, dt: number) { const d = distance(k.pos); if (d > 0.35) k.pos = add(k.pos, v(0, -1, 0), Math.min(110 * dt, d - 0.3)); }
+  private fall(k: Kin, dt: number) {
+    const d = distance(k.pos); if (d <= 0.35) return;
+    k.pos = add(k.pos, v(0, -1, 0), Math.min(110 * dt, d - 0.3)); const e = distance(k.pos); if (e < 0.3) k.pos = add(k.pos, normal(k.pos), 0.3 - e); // 둥근 몸에서는 거리가 어림이라 지나칠 수 있다
+  }
 
   private leave(k: Kin) { k.mode = 'fly'; k.vel = add(mul(k.up, 95), v(0, 55, 0)); k.host = null; k.zone = null; k.pin = null; k.goal = null; k.feeding = false; k.itch = 0; k.dodge = Infinity; k.pause = 0.7; k.room = 0; k.lost = 0; k.t = 0; }
 
@@ -91,7 +99,7 @@ export class Flock {
   }
 
   private fly(sim: Sim, k: Kin, dt: number, think: boolean) {
-    k.pos = add(k.pos, k.vel, dt); if (k.pause > 0) { k.pause -= dt; if (k.t === 0 && k.lost === 0) k.vel = mul(k.vel, 1 - 2.2 * dt); }
+    k.pos = add(k.pos, k.vel, dt); if (k.pause > 0) { k.pause -= dt; if (k.t === 0 && k.lost === 0) { const w = sim.t * 2 + k.bold * 30; k.vel = add(mul(k.vel, 1 - 2.2 * dt), v(Math.cos(w) * 26, Math.cos(w * 1.7) * 18, Math.sin(w * 0.8) * 26), dt); if (!k.goal && len(k.vel) > 3) k.yaw = Math.atan2(-k.vel.x, -k.vel.z); } }
     k.room -= len(k.vel) * dt;
     if (k.room < C.body) { let d = distance(k.pos); for (let i = 0; i < 6 && d < C.body; i++) { const n = normal(k.pos), into = dot(k.vel, n); k.pos = add(k.pos, n, C.body - d + 0.01); if (into < 0) k.vel = add(k.vel, n, -into); d = distance(k.pos); } k.room = d; }
     if (!think) return; const step = dt * 4;

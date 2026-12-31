@@ -5,7 +5,9 @@ import type { Sim } from '../core/sim';
 import { Mosquito } from './mosquito';
 import { lift } from './welts';
 
-const SEEN = 160;  // 이보다 멀면 몸이 점보다 작다
+/** 모기는 1cm도 안 되어 방 건너에서는 점보다 작다. 멀수록 크게 그려 모습이 보이게 한다 */
+export const grown = (d: number) => Math.max(1, (d / C.kinNear) ** C.kinGrow);
+const TAG = 260;   // 이름표가 보이는 거리
 /** 이름표. 거리와 상관없이 같은 크기로 보인다 */
 function tag(text: string, color: string) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d')!;
@@ -37,12 +39,13 @@ export class FlockView {
   update(sim: Sim, t: number, sense: number, eye: THREE.Vector3) {
     if (this.of !== sim.flock) this.set(sim);
     sim.flock.all.forEach((k, i) => {
-      const { bug, tag: T } = this.kin[i], d = eye.distanceTo(T.position.set(k.pos.x, k.pos.y + 0.5, k.pos.z)); bug.root.visible = d < SEEN; if (bug.root.visible) { bug.update(k, k.yaw, t + i * 0.37, false); if (k.mode === 'sit') bug.root.position.add(this.up.set(k.up.x, k.up.y, k.up.z).multiplyScalar(lift(k.pos))); }
-      const near = k.mode === 'dead' ? 0 : Math.min(1, Math.max(0, (46 - d) / 10)); T.material.opacity = Math.max(near * 0.85, k.mode === 'dead' ? 0 : sense); T.visible = T.material.opacity > 0.02;
+      const { bug, tag: T } = this.kin[i], d = eye.distanceTo(T.position.set(k.pos.x, k.pos.y, k.pos.z)), big = grown(d), sit = k.mode !== 'fly'; this.up.set(0, 1, 0); if (sit) this.up.set(k.up.x, k.up.y, k.up.z);
+      bug.update(k, k.yaw, t + i * 0.37, false); if (k.mode === 'sit') bug.root.position.addScaledVector(this.up, lift(k.pos)); bug.far(big, this.up, !sit || !k.host || k.host.def.id === 'many', k.load); T.position.copy(bug.root.position); T.position.y += 0.5 + 0.55 * (big - 1);
+      const near = k.mode === 'dead' ? 0 : Math.min(1, Math.max(0, (TAG - d) / 80)), m = T.material; m.opacity = Math.max(near * 0.8, k.mode === 'dead' ? 0 : sense); T.visible = m.opacity > 0.02; m.depthTest = sense < 0.05 && d > 30; const w = 1 - 0.35 * Math.min(1, Math.max(0, (d - 30) / 120)) * (1 - sense); T.scale.set(0.46 * w, 0.115 * w, 1);
     });
     const F = sim.flock, on = F.males > 0, W = sim.map.swarm, d = Math.hypot(eye.x - W.x, eye.y - W.y, eye.z - W.z), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), P = this.far.geometry.getAttribute('position') as THREE.BufferAttribute;
-    this.far.visible = on; for (const m of this.males) m.visible = on && d < SEEN;
-    if (on) for (let i = 0; i < F.males; i++) { const a = F.male(i, t), b = F.male(i, t + 0.05); P.setXYZ(i, a.x, a.y, a.z); M.compose(new THREE.Vector3(a.x, a.y, a.z), q.setFromAxisAngle(up, Math.atan2(b.x - a.x, b.z - a.z)), one); for (const m of this.males) m.setMatrixAt(i, M); }
+    this.far.visible = on; for (const m of this.males) m.visible = on;
+    if (on) for (let i = 0; i < F.males; i++) { const a = F.male(i, t), b = F.male(i, t + 0.05); P.setXYZ(i, a.x, a.y, a.z); M.compose(new THREE.Vector3(a.x, a.y, a.z), q.setFromAxisAngle(up, Math.atan2(b.x - a.x, b.z - a.z)), one.setScalar(Math.min(C.maleGrow, grown(d)))); for (const m of this.males) m.setMatrixAt(i, M); }
     P.needsUpdate = true; for (const m of this.males) m.instanceMatrix.needsUpdate = true;
     this.herd.position.set(W.x, W.y + C.swarmR * 0.7, W.z); this.herd.material.opacity = on ? Math.max(sense, sim.mated ? 0 : 0.9) : 0; this.herd.visible = this.herd.material.opacity > 0.02;
   }

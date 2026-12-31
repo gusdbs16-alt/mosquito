@@ -7,6 +7,7 @@ export class Mosquito {
   root = new THREE.Group();
   /** 1인칭에서 눈앞에 보이는 침. 카메라에 붙어 움직인다 */
   own = new THREE.Group();
+  private lit: [THREE.MeshStandardMaterial, number][] = []; private film: THREE.MeshStandardMaterial[] = [];
   private belly: THREE.Mesh; private bellyMat = new THREE.MeshStandardMaterial({ color: 0x3a2f2a, roughness: 0.35, transparent: true, opacity: 0.94 });
   private wings: THREE.Mesh[] = []; private legs = new THREE.Group(); private hang = new THREE.Group(); private snout = new THREE.Group(); private headBits = new THREE.Group(); private body: THREE.Object3D[] = []; private front = new THREE.Group();
   /** layer 1은 1인칭에서 따로 그리는 내 몸. 다른 모기는 방과 함께 0에 그린다 */
@@ -36,10 +37,17 @@ export class Mosquito {
     const mine = tube([[0, 0, 0], [0, 0.004, -0.2], [0, 0, -0.42]], 0.005, dark); mine.position.set(0, -0.19, -0.08); this.own.add(mine);
     for (const o of [this.root, this.own]) o.traverse((c) => c.layers.set(layer));
     const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.bezierCurveTo(0.1, 0.075, 0.36, 0.08, 0.42, 0); shape.bezierCurveTo(0.38, -0.055, 0.12, -0.05, 0, 0);
+    this.lit = [[dark, 0x8a7660], [pale, 0xe8dcc4]];
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
       const m = new THREE.Mesh(new THREE.ShapeGeometry(shape, 12), new THREE.MeshStandardMaterial({ color: 0xcfe0e6, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, roughness: 0.2 }));
-      m.position.set(s * 0.035, 0.095, 0); m.layers.set(layer); m.userData = { s, i }; m.rotation.order = 'YZX'; this.wings.push(m); this.root.add(m);
+      this.film.push(m.material as THREE.MeshStandardMaterial); m.position.set(s * 0.035, 0.095, 0); m.layers.set(layer); m.userData = { s, i }; m.rotation.order = 'YZX'; this.wings.push(m); this.root.add(m);
     }
+  }
+  /** 다른 모기: 멀면 k배로 크게 그리고 발끝은 제자리에 둔다. 어두운 곳에서는 밝게(light), 밝은 살과 털 위에서는 어둡게 그려 윤곽이 선다 */
+  far(k: number, up: THREE.Vector3, light: boolean, load: number) {
+    this.root.scale.setScalar(k); this.root.position.addScaledVector(up, 0.33 * (k - 1)); const g = light ? 0.3 + 0.5 * Math.min(1, (k - 1) / 2) : 0.02;
+    for (const [m, c] of this.lit) { m.emissive.setHex(c); m.emissiveIntensity = g; } this.bellyMat.emissive.setRGB(0.1 + 0.35 * load, 0.07 * (1 - load), 0.05 * (1 - load)); this.bellyMat.emissiveIntensity = 1;
+    for (const m of this.film) { m.emissive.setHex(0xbfd4e6); m.emissiveIntensity = 0.7; m.opacity = 0.34 + (light ? 0.26 : 0) * Math.min(1, (k - 1) / 6); }
   }
   update(sim: Bug, yaw: number, t: number, fp: boolean) {
     const f = facing(yaw, 0), up = new THREE.Vector3(0, 1, 0), F = new THREE.Vector3(f.x, f.y, f.z), sit = sim.mode !== 'fly';
