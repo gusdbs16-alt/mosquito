@@ -8,6 +8,7 @@ import { shared } from './detail';
 import { HostsView } from './hosts';
 import { Mosquito } from './mosquito';
 import { BroodView } from './brood';
+import { lift, placeWelts } from './welts';
 import { FlockView } from './flock';
 import { Plume } from './plume';
 import { Room } from './room';
@@ -23,7 +24,7 @@ export class View {
   hold = 0;
   private scene = new THREE.Scene(); private room!: Room; private rooms = new Map<MapId, Room>(); readonly hosts = new HostsView(); private bug = new Mosquito(); private plume = new Plume(); readonly flock = new FlockView(); private brood = new BroodView();
   private eye = new THREE.PointLight(0xffe9d2, 0, 90, 1.6); private guide = new THREE.PointLight(0x7fd0ff, 0, 70, 2);
-  private sense = 0; private roll = 0; private back = 0; private bite = 0; private shake = 0; private up = new THREE.Vector3(0, 1, 0);
+  private sense = 0; private roll = 0; private back = 0; private shake = 0; private up = new THREE.Vector3(0, 1, 0);
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -46,9 +47,7 @@ export class View {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.near.aspect = this.camera.aspect; this.near.updateProjectionMatrix();
   }
-  reset() { this.bite = 0; shared.uBites.value.forEach((b) => b.set(0, -999, 0, 0)); this.renderer.shadowMap.needsUpdate = true; }
-  /** 새로 앉은 자리. 물린 자국은 여덟 개까지 남는다 */
-  land() { this.bite = (this.bite + 1) % 8; }
+  reset() { this.renderer.shadowMap.needsUpdate = true; }
   /** 달빛의 세기. 시험에서 번개가 남아 있는지 본다 */
   get glow() { return this.room.glow; }
   flash() { this.room.flash(); this.thump(0.25); }
@@ -57,7 +56,7 @@ export class View {
   render(sim: Sim, yaw: number, pitch: number, sensing: boolean, dt: number) {
     this.go(sim.map); const t = sim.t, sit = sim.mode === 'sit';
     this.sense += ((sensing ? 1 : 0) - this.sense) * Math.min(1, dt * 7); shared.uSense.value = this.sense;
-    if (sim.feeding && sim.on) { const b = shared.uBites.value[this.bite], q = add(sim.pos, sim.up, -C.sitHeight); b.set(q.x, q.y, q.z, Math.min(1, b.w + dt * 0.12)); }
+    placeWelts(sim); const swell = sit ? lift(sim.pos) : 0;
     if (this.hold) this.room.flash();
     this.room.update(sim, dt, t / C.round, sim.hosts[0].awake > 0, this.sense, this.camera.position);
     if (this.hosts.update(sim, t, dt, this.camera.position)) this.renderer.shadowMap.needsUpdate = true;
@@ -69,7 +68,7 @@ export class View {
 
     this.back += ((this.third ? 1 : 0) - this.back) * Math.min(1, dt * 8);
     const f = facing(yaw, pitch), up = sit ? sim.up : v(0, 1, 0);
-    let p = add(sim.pos, up, 0.2 + this.back * 0.5); p = add(p, facing(yaw, 0), 0.05);
+    let p = add(sim.pos, up, 0.2 + this.back * 0.5 + swell); p = add(p, facing(yaw, 0), 0.05);
     if (this.back > 0.01) { let l = 0; const want = 2.6 * this.back; while (l < want && distance(add(p, f, -l - 0.1)) > 0.12) l += 0.1; p = add(p, mul(f, -l)); }
     const buzz = sit ? 0 : 0.012, s = this.shake; this.shake = Math.max(0, this.shake - dt * 2.2);
     this.camera.position.set(p.x + Math.sin(t * 61) * (buzz + s * 0.5), p.y + Math.sin(t * 47 + 1) * (buzz + s * 0.5) + (sit ? 0 : Math.sin(t * 3.1) * 0.12), p.z + Math.sin(t * 53 + 2) * (buzz + s * 0.5));
@@ -78,7 +77,7 @@ export class View {
     this.camera.lookAt(this.camera.position.x + f.x, this.camera.position.y + f.y, this.camera.position.z + f.z);
     this.flock.update(sim, t, this.sense, this.free ? new THREE.Vector3(...this.free[0]) : this.camera.position);
     if (this.free) { this.camera.up.set(0, 1, 0); this.camera.position.set(...this.free[0]); this.camera.lookAt(...this.free[1]); this.camera.layers.set(0); this.renderer.autoClear = true; this.renderer.render(this.scene, this.camera); return; }
-    const fp = this.back < 0.4; this.bug.update(sim, yaw, t, fp);
+    const fp = this.back < 0.4; this.bug.update(sim, yaw, t, fp); if (swell) this.bug.root.position.add(new THREE.Vector3(up.x, up.y, up.z).multiplyScalar(swell));
     this.bug.own.position.copy(this.camera.position); this.bug.own.quaternion.copy(this.camera.quaternion);
     // 1인칭의 내 몸은 눈에 너무 가까워 따로 그린다. 3인칭에서는 한 번에 그려 털과 이불에 가려지게 한다
     const r = this.renderer;

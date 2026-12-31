@@ -68,7 +68,7 @@ function input(): Input {
 }
 function events() {
   for (const e of sim.events) {
-    if (e.type === 'land') { view.land(); sound.tick(); if (sim.up.y > 0.4) aim = 0.7; const z = e.hit.zone && ZONES[e.hit.zone]; const who = e.hit.host && e.hit.host.id !== 'human' ? `${e.hit.host.name}의 ` : ''; if (z && z.flow > 0) hud.say(z.itch > 0.3 ? `${who}${z.name}. 빨리 차지만 금방 알아챕니다` : `${who}${z.name}. 천천히 빨 수 있습니다`); }
+    if (e.type === 'land') { sound.tick(); if (sim.up.y > 0.4) aim = 0.7; const z = e.hit.zone && ZONES[e.hit.zone]; const who = e.hit.host && e.hit.host.id !== 'human' ? `${e.hit.host.name}의 ` : ''; if (z && z.flow > 0) hud.say(z.itch > 0.3 ? `${who}${z.name}. 빨리 차지만 금방 알아챕니다` : `${who}${z.name}. 천천히 빨 수 있습니다`); }
     if (e.type === 'takeoff') aim = 0;
     if (e.type === 'warn') sound.warn(e.strike.warn);
     if (e.type === 'slap') { sound.slap(); view.thump(e.near ? 1 : 0.2); }

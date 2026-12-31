@@ -7,6 +7,7 @@ import { mat } from './detail';
 import { meshGroup } from './nets';
 import { Pet, furMaterial } from './pets';
 import { Strands } from './strands';
+import { ARM_WELTS, fill, placed } from './welts';
 
 interface HairSpec { n: number; long: number; wide: number; lift: number; w: 0 | 2; colors: number[]; heat: number }
 const ARM: HairSpec = { n: 420, long: 0.8, wide: 0.012, lift: 0.4, w: 0, colors: [0x4a2f22, 0x5d3d2c], heat: 0.5 }, LEG: HairSpec = { ...ARM, n: 700, long: 0.95 };
@@ -88,10 +89,12 @@ class Face {
 }
 
 const HAIR_SHELLS = 14;
-interface Rig { limb: Limb; rest: THREE.Object3D; root: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; end: THREE.Mesh; strike: Strike | null }
+interface Rig { limb: Limb; rest: THREE.Object3D; root: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; end: THREE.Mesh; strike: Strike | null; /** 움직이는 팔에 옮겨 붙인 자국 */ welts: { o: THREE.Mesh; at: THREE.Vector3; size: number }[] }
 
 export class HostsView {
   root = new THREE.Group();
+  /** 움직이는 팔에 붙은 자국의 자리 (시험에서도 본다) */
+  carried: { p: THREE.Vector3; size: number }[] = [];
   private rigs: Rig[] = [];
   private breath: THREE.Object3D[] = [];
   private face!: Face;
@@ -102,6 +105,7 @@ export class HostsView {
   private loud = 0;
   private locks!: Strands;
   private skin = mat('body', { vertexColors: true, roughness: 0.62, heat: 1 });
+  private armSkin = mat('body', { vertexColors: true, roughness: 0.62, heat: 1, welts: ARM_WELTS });
 
   constructor() {
     let seed = 11; this.bed.matrixAutoUpdate = false; this.root.add(this.bed);
@@ -123,9 +127,9 @@ export class HostsView {
         if (g.id === 'blanket' || g.id === 'torso') this.breath.push(o);
       }
       for (const limb of h.limbs) {
-        const p = limbPieces(limb), root = new THREE.Group(), mk = (g: typeof p.upper) => { const m = new THREE.Mesh(meshGroup(g), this.skin); m.castShadow = true; root.add(m); return m; };
+        const p = limbPieces(limb), root = new THREE.Group(), mk = (g: typeof p.upper) => { const m = new THREE.Mesh(meshGroup(g), this.armSkin); m.castShadow = true; root.add(m); return m; };
         root.visible = false; this.root.add(root);
-        this.rigs.push({ limb, rest: by[limb.group], root, upper: mk(p.upper), lower: mk(p.lower), end: mk(p.end), strike: null });
+        this.rigs.push({ limb, rest: by[limb.group], root, upper: mk(p.upper), lower: mk(p.lower), end: mk(p.end), strike: null, welts: [] });
       }
     }
   }
@@ -148,11 +152,19 @@ export class HostsView {
       const s = sim.strikes.find((q) => q.limb === r.limb) ?? null;
       if (!!s !== r.root.visible) moving = true;
       r.root.visible = !!s; r.rest.visible = !s;
-      if (s) { moving = true; this.pose(r, s); }
+      if (s) { moving = true; if (r.strike !== s) this.carry(r, s); this.pose(r, s); } r.strike = s;
     }
+    this.carried = this.rigs.flatMap((r) => (r.strike ? r.welts.map((w) => { w.o.updateMatrix(); return { p: w.at.clone().applyMatrix4(w.o.matrix), size: w.size }; }) : [])); fill(ARM_WELTS, this.carried);
     return moving;
   }
 
+  /** 누운 팔의 자국을 때리는 팔의 같은 자리로 옮긴다 */
+  private carry(r: Rig, s: Strike) {
+    this.pose(r, { ...s, t: 0 }); const g = limbPieces(r.limb), P = [[r.upper, g.upper, r.limb.l1], [r.lower, g.lower, r.limb.l2], [r.end, g.end, 12]] as const;
+    r.welts = placed().filter(({ w }) => w.host === 'human' && w.group === r.limb.group).map(({ p, size }) => {
+      const best = P.map(([o, q, l]) => { o.updateMatrix(); const at = new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(o.matrix.clone().invert()); return { o, q, at, d: Math.hypot(at.x - THREE.MathUtils.clamp(at.x, 0, l), at.y, at.z) }; }).reduce((a, b) => (b.d < a.d ? b : a)), { at } = best, l = Math.hypot(at.y, at.z) || 1;
+      for (let i = 0; i < 4; i++) { const d = sdLocal(best.q, v(at.x, at.y, at.z)); at.y -= (at.y / l) * d; at.z -= (at.z / l) * d; } return { o: best.o, at, size }; });
+  }
   private pose(r: Rig, s: Strike) {
     const l = r.limb, from = new THREE.Vector3(l.from.x, l.from.y, l.from.z), rest = new THREE.Vector3(l.rest.x, l.rest.y, l.rest.z), T = new THREE.Vector3(s.target.x, s.target.y, s.target.z);
     const flat = new THREE.Vector3(T.x - from.x, 0, T.z - from.z).normalize(), palm = l.end === 'hand' ? 6.5 : l.end === 'foot' ? 8 : 3;

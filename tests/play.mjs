@@ -1,12 +1,12 @@
 // 빌드한 게임을 설치된 Chrome으로 열어 본다. 그림은 tmp/play/에 남는다
-// 부분만: node tests/play.mjs scenes | cast | maps | bot | night | life | bites | fps. fps 말고는 동시에 돌려도 된다. fps는 다른 작업이 없을 때 잰다
+// 부분만: node tests/play.mjs scenes | cast | maps | bot | night | life | bites | welts | fps. fps 말고는 동시에 돌려도 된다. fps는 다른 작업이 없을 때 잰다
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
 const out = new URL('../tmp/play/', import.meta.url).pathname; mkdirSync(out, { recursive: true });
 const part = process.argv[2], run = (n) => !part || part === n;
-const server = await preview({ preview: { port: 5198 + ['scenes', 'bot', 'fps', 'cast', 'night', 'maps', 'life', 'bites'].indexOf(part) + 1, strictPort: false }, logLevel: 'error' }), url = server.resolvedUrls.local[0];
+const server = await preview({ preview: { port: 5198 + ['scenes', 'bot', 'fps', 'cast', 'night', 'maps', 'life', 'bites', 'welts'].indexOf(part) + 1, strictPort: false }, logLevel: 'error' }), url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const bad = [], ok = (name, pass, info = '') => { console.log(`${pass ? '통과' : '실패'}  ${name}${info ? `  (${info})` : ''}`); if (!pass) bad.push(name); };
 // 시험이 이 컴퓨터를 쓰는 사람의 진짜 마우스를 잠그지 않게 한다
@@ -141,6 +141,25 @@ try {
   }
   console.log(`참고  위에서 내려앉을 수 없는 자리: ${missed.join(', ') || '없음'}`); await p.close();
   }
+  if (run('welts')) {
+  // 물린 자국: 빠는 동안, 떠난 뒤, 멀리서, 움직이는 팔에서, 동물에게서
+  const p = await open('?test&calm&seed=1'); await p.click('#start'); await p.waitForTimeout(300); const size = () => p.evaluate(() => window.mosquito.sim.welts.all.map((w) => +w.size.toFixed(2)));
+  const at = (n) => p.evaluate((n) => window.mosquito.spot(n), n), free = (f, t) => p.evaluate(([f, t]) => { window.mosquito.view.free = f && [f, t]; }, [f, t]);
+  const bite = async (n, sec = 3.2) => { const q = await at(n); await p.evaluate(([x, y, z]) => { const s = window.mosquito.sim; Object.assign(s, { mode: 'fly', on: null, strikes: [], blood: 10, pos: { x, y, z }, vel: { x: 0, y: 0, z: 0 } }); s.hosts.forEach((h) => { h.itch = h.alert = h.awake = 0; h.left = 60; }); s.mood = () => {}; }, q); await p.waitForTimeout(80); await p.keyboard.press('e'); await p.waitForTimeout(450); await p.keyboard.down('e'); await p.waitForTimeout(sec * 1000); return q; };
+  const off = async () => { await p.keyboard.up('e'); await p.evaluate(() => { Object.assign(window.mosquito.sim, { mode: 'fly', on: null, feeding: false, pos: { x: 230, y: 240, z: 190 }, vel: { x: 0, y: 0, z: 0 } }); }); };
+  const near = ([x, y, z, a, b, c], k = 1) => { const l = Math.hypot(a, c) || 1; return [[x + (a * 4 + (c / l) * 4) * k, y + (b * 4 + 1.5) * k, z + (c * 4 - (a / l) * 4) * k], [x - a, y - b, z - c]]; };
+  const arm = await bite('human:arm:armL'); await p.evaluate(() => { window.mosquito.look(1.4, -0.7); }); await p.waitForTimeout(100); await shot(p, 'A0-feeding'); await p.evaluate(() => { window.mosquito.view.third = true; }); await p.waitForTimeout(700); await shot(p, 'A1-feeding-third'); await p.evaluate(() => { window.mosquito.view.third = false; }); await off(); const was = (await size())[0]; await p.waitForTimeout(7000);
+  const later = (await size())[0]; ok('떠난 뒤에도 더 붓는다', later > was, `${was} → ${later}`); await free(...near(arm)); await p.waitForTimeout(200); await shot(p, 'A2-arm'); await free([arm[0] + 7, arm[1] + 1.2, arm[2] + 5], [arm[0], arm[1] - 1, arm[2]]); await p.waitForTimeout(200); await shot(p, 'A7-arm-side'); const far = [[arm[0] + 45, arm[1] + 80, arm[2] + 45], arm.slice(0, 3)];
+  // 1m 떨어진 곳에서 자국이 있을 때와 없을 때의 붉은 기를 견준다
+  const red = async (clip = { x: 590, y: 310, width: 100, height: 100 }) => { const b = (await p.screenshot({ clip })).toString('base64'); return p.evaluate(async ([b, W, H]) => { const i = new Image(); i.src = 'data:image/png;base64,' + b; await i.decode(); const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, W, H).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] > 90 && d[k] > 1.9 * d[k + 1] && d[k] > 1.9 * d[k + 2]) n++; return n; }, [b, clip.width, clip.height]); };
+  await free(...far); await p.waitForTimeout(250); await shot(p, 'A3-arm-1m'); const with1 = await red(); await p.evaluate(() => { const s = window.mosquito.sim; window.kept = s.welts.all; s.welts.all = []; }); await p.waitForTimeout(150); const without = await red(); await p.evaluate(() => { window.mosquito.sim.welts.all = window.kept; }); ok('1m 떨어진 곳에서도 붉게 보인다', with1 > without + 120, `붉은 점 ${without} → ${with1}`);
+  // 물린 팔이 움직일 때도 자국이 붙어 있다
+  await p.evaluate(() => { const s = window.mosquito.sim, h = s.hosts[0], l = h.def.limbs.find((q) => q.group === 'armL'); s.reach(h, l.id, { x: l.rest.x + 12, y: l.rest.y + 14, z: l.rest.z + 12 }); }); await p.waitForFunction(() => { const s = window.mosquito.sim, k = s.strikes[0]; if (k && k.t > k.warn * 0.55) { s.step = () => {}; return true; } return false; }, null, { timeout: 5000 }); await p.waitForTimeout(100); await shot(p, 'A4-arm-moving'); const c = await p.evaluate(() => { const q = window.mosquito.view.hosts.carried[0]; return q && [q.p.x, q.p.y, q.p.z]; }); ok('움직이는 팔에 자국이 옮겨 붙는다', !!c && Math.hypot(c[0] - arm[0], c[1] - arm[1], c[2] - arm[2]) > 5, c && c.map((x) => x.toFixed(0)).join());
+  if (c) { let most = 0; for (const [i, d] of [[14, 4, 14], [-14, 4, 14], [14, 4, -14], [-14, 4, -14]].entries()) { await free([c[0] + d[0], c[1] + d[1], c[2] + d[2]], c); await p.waitForTimeout(150); const a = await red(); await p.evaluate(() => { const v = window.mosquito.view.hosts; window.was = v.rigs.map((r) => r.welts); v.rigs.forEach((r) => { r.welts = []; }); }); await p.waitForTimeout(100); const b = await red(); await p.evaluate(() => { window.mosquito.view.hosts.rigs.forEach((r, i) => { r.welts = window.was[i]; }); }); await p.waitForTimeout(100); if (a - b > most) { most = a - b; await shot(p, 'A6-arm-moving-near'); } } ok('움직이는 팔에서도 붉게 보인다', most > 500, `붉은 점 ${most}`); }
+  await p.evaluate(() => { const s = window.mosquito.sim; delete s.step; s.strikes.length = 0; });
+  for (const n of ['human:neck', 'human:calf:legL', 'many:petEar', 'many:petNose', 'jjabdam:petBelly', 'jjabdam:petPad', 'milk:petNose', 'hoppang:petBack']) { await free(null); const q = await bite(n, 2.6); await off(); await p.evaluate(() => { for (const w of window.mosquito.sim.welts.all) w.size = Math.max(w.size, 0.85); }); await free(...near(q, 1.8)); await p.waitForTimeout(250); await shot(p, `B-${n.replaceAll(':', '-')}`); }
+  await free([-60, 150, 10], [-130, 50, -110]); await p.waitForTimeout(250); await shot(p, 'A5-body'); await p.close();
+  }
   if (run('bot')) {
   const g = await open('?bot&test&seed=1&speed=8'); await g.waitForFunction(() => window.mosquito.sim.end !== null, null, { timeout: 90000 }); await g.waitForTimeout(1300);
   const end = await g.evaluate(() => ({ end: window.mosquito.sim.end, eggs: window.mosquito.sim.eggs })); await shot(g, '16-win'); ok('봇이 브라우저에서 이긴다', end.end === 'eggs', `알 ${end.eggs}`); await g.close();
@@ -157,8 +176,8 @@ try {
     const a = await q.evaluate(() => [window.mosquito.frames, performance.now()]); await q.waitForTimeout(2500); const b = await q.evaluate(() => [window.mosquito.frames, performance.now()]), n = ((b[0] - a[0]) / (b[1] - a[1])) * 1000; ok(`${map}: 바쁜 밤에도 50fps 이상`, n >= 50, `${n.toFixed(0)}fps`); await q.close();
   }
   { // 다른 모기 다섯, 수컷 무리, 알 더미와 장구벌레와 번데기가 한 화면에 있을 때
-    const q = await open('?test&seed=1&map=yard'); await q.evaluate(() => { const m = window.mosquito; m.begin({ ...m.newLife('yard'), day: 14, night: 5, mated: false, clutches: [[13, 200], [8, 300], [5, 300], [2, 300]].map(([day, eggs]) => ({ map: 'yard', day, eggs })) }); const W = m.sim.map.water, S = m.sim.map.swarm; m.view.free = [[W.x + 10, W.y + 40, W.z + 40], [W.x - 5, W.y, W.z]]; m.sim.flock.male = (i, t) => ({ x: W.x + Math.sin(t + i) * 15, y: W.y + 20 + i, z: W.z + Math.cos(t + i) * 15 }); }); await q.waitForTimeout(1200);
-    const a = await q.evaluate(() => [window.mosquito.frames, performance.now()]); await q.waitForTimeout(2500); const b = await q.evaluate(() => [window.mosquito.frames, performance.now()]), n = ((b[0] - a[0]) / (b[1] - a[1])) * 1000; ok('모기와 자손이 많은 밤에도 50fps 이상', n >= 50, `${n.toFixed(0)}fps`); await shot(q, '88-crowd'); await q.close();
+    const q = await open('?test&seed=1&map=yard'); await q.evaluate(() => { const m = window.mosquito; m.begin({ ...m.newLife('yard'), day: 14, night: 5, mated: false, clutches: [[13, 200], [8, 300], [5, 300], [2, 300]].map(([day, eggs]) => ({ map: 'yard', day, eggs })) }); const W = m.sim.map.water, S = m.sim.map.swarm; m.view.free = [[W.x + 10, W.y + 40, W.z + 40], [W.x - 5, W.y, W.z]]; m.sim.flock.male = (i, t) => ({ x: W.x + Math.sin(t + i) * 15, y: W.y + 20 + i, z: W.z + Math.cos(t + i) * 15 }); const h = m.sim.hosts[3], g = h.def.groups[0]; for (let i = 0; i < 24; i++) m.sim.welts.open('milk', g, { x: m.view.free[1][0] + i * 9, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, true); window.many = m.sim.welts.all.length; }); await q.waitForTimeout(1200);
+    const a = await q.evaluate(() => [window.mosquito.frames, performance.now()]); await q.waitForTimeout(2500); const b = await q.evaluate(() => [window.mosquito.frames, performance.now()]), n = ((b[0] - a[0]) / (b[1] - a[1])) * 1000; ok('모기와 자손과 자국이 많은 밤에도 50fps 이상', n >= 50, `${n.toFixed(0)}fps, 자국 ${await q.evaluate(() => window.many)}개`); await shot(q, '88-crowd'); await q.close();
   }
   // 참고: 레티나 해상도에서 피부에 붙어 있을 때 (셰이더가 가장 무거운 장면)
   const c = await browser.newContext({ viewport: { width: 1512, height: 860 }, deviceScaleFactor: 2 }), r = await c.newPage(); await r.addInitScript(noLock); await r.goto(url + '?test&calm&seed=1'); await r.waitForFunction(() => window.mosquito?.frames > 5); await r.click('#start');

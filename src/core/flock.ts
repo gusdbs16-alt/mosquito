@@ -4,6 +4,7 @@ import { Group, sdGroup, zoneOf } from './hosts';
 import type { HostState, Sim } from './sim';
 import { Pin, pin, pinned } from './stage';
 import { V3, add, dist, dot, len, mul, rng, sub, v } from './vec';
+import type { Welt } from './welts';
 import { MAP, distance, normal, probe } from './world';
 
 export type KinKind = 'wild' | 'daughter';
@@ -18,6 +19,8 @@ export interface Kin extends Bug {
   pin: Pin | null; bold: number; full: number; t: number; lost: number; dodge: number; pause: number;
   /** 표면까지 남은 거리의 어림. 멀면 재지 않는다 */
   room: number;
+  /** 지금 빨고 있는 자리의 자국 */
+  welt: Welt | null;
 }
 export type KinNote = 'bite' | 'chased' | 'dead' | 'raft' | 'mated';
 const NAMES = ['앵이', '왱이', '붕이', '윙이', '잉이', '웽이', '봉이', '엥이'];
@@ -40,7 +43,7 @@ export class Flock {
     for (let i = 0; i < o.wild + o.daughters; i++) {
       const s = MAP.spawn, pos = v(s.x, s.y + 6 + i * 4, s.z), daughter = i >= o.wild;
       this.all.push({ name: NAMES[(first + i) % NAMES.length], kind: daughter ? 'daughter' : 'wild', pos, vel: v(), up: v(0, 1, 0), yaw: 0, mode: 'fly', load: 0, feeding: false, task: i < o.gravid ? 'water' : 'blood', host: null, group: '', zone: null, itch: 0, goal: null, pin: null,
-        bold: 0.62 + this.rand() * 0.62, full: 0.45 + this.rand() * 0.4, t: 0, lost: 0, dodge: Infinity, pause: i * 5 + this.rand() * 6, room: 0 });
+        bold: 0.62 + this.rand() * 0.62, full: 0.45 + this.rand() * 0.4, t: 0, lost: 0, dodge: Infinity, pause: i * 5 + this.rand() * 6, room: 0, welt: null });
       if (i < o.gravid) this.all[i].load = 0.6;
     }
   }
@@ -75,6 +78,7 @@ export class Flock {
     k.dodge -= dt; if (k.dodge <= 0) { this.leave(k); return; }
     const z = ZONES[k.zone]; k.feeding = k.t > C.settle && k.dodge === Infinity;
     if (!k.feeding) return;
+    k.welt ??= sim.welts.open(k.host.def.id, k.host.def.groups.find((g) => g.id === k.group)!, k.pos, k.up, false); k.welt.dose += z.flow * dt;
     k.load = Math.min(1, k.load + (z.flow * dt) / C.maxBlood); k.itch += z.itch * (1 + C.itchRamp * k.t) * C.kinItch * (1 + C.crowd * (this.on(k.host) - 1)) * dt;
     if (k.load >= k.full) { k.task = 'rest'; this.leave(k); return; }
     if (k.itch >= Math.min(1, k.bold)) {
@@ -106,7 +110,7 @@ export class Flock {
   }
 
   private land(sim: Sim, k: Kin, g: { p: V3; n: V3; pin: Pin | null }) {
-    k.pos = add(g.p, g.n, C.sitHeight); k.up = g.n; k.vel = v(); k.mode = 'sit'; k.t = 0; k.itch = 0; k.pin = g.pin; k.goal = null;
+    k.pos = add(g.p, g.n, C.sitHeight); k.up = g.n; k.vel = v(); k.mode = 'sit'; k.t = 0; k.itch = 0; k.pin = g.pin; k.goal = null; k.welt = null;
     if (k.task === 'blood') sim.events.push({ type: 'kin', note: 'bite', kin: k, host: k.host! });
   }
 

@@ -9,7 +9,7 @@
     "lint": "node scripts/lint_harness.mjs",
     "test": "vitest run",
     "check": "npm run lint && tsc --noEmit && vitest run",
-    "test:play": "npm run build && (node tests/play.mjs scenes & a=$!; (node tests/play.mjs bot && node tests/play.mjs bites) & b=$!; node tests/play.mjs cast & c=$!; wait $a; x=$?; wait $b; y=$?; wait $c; z=$?; node tests/play.mjs night & d=$!; node tests/play.mjs maps & e=$!; node tests/play.mjs life & f=$!; wait $d; w=$?; wait $e; v=$?; wait $f; u=$?; node tests/play.mjs fps && [ $x$y$z$w$v$u = 000000 ])"
+    "test:play": "npm run build && (node tests/play.mjs scenes & a=$!; (node tests/play.mjs bot && node tests/play.mjs bites && node tests/play.mjs welts) & b=$!; node tests/play.mjs cast & c=$!; wait $a; x=$?; wait $b; y=$?; wait $c; z=$?; node tests/play.mjs night & d=$!; node tests/play.mjs maps & e=$!; node tests/play.mjs life & f=$!; wait $d; w=$?; wait $e; v=$?; wait $f; u=$?; node tests/play.mjs fps && [ $x$y$z$w$v$u = 000000 ])"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-kr": "^6.0.1",

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { C } from '../core/config';
 import type { Sim } from '../core/sim';
 import { Mosquito } from './mosquito';
+import { lift } from './welts';
 
 const SEEN = 160;  // 이보다 멀면 몸이 점보다 작다
 /** 이름표. 거리와 상관없이 같은 크기로 보인다 */
@@ -18,7 +19,7 @@ export class FlockView {
   root = new THREE.Group();
   private kin: { bug: Mosquito; tag: THREE.Sprite; name: string }[] = [];
   private males: THREE.InstancedMesh[] = []; private herd = tag('수컷 무리', '#dba04e'); private far: THREE.Points;
-  private of: Sim['flock'] | null = null;
+  private of: Sim['flock'] | null = null; private up = new THREE.Vector3();
 
   constructor() {
     // 수컷은 여럿이 함께 보이므로 재질마다 한 덩어리로 합쳐 한 번에 그린다
@@ -36,7 +37,7 @@ export class FlockView {
   update(sim: Sim, t: number, sense: number, eye: THREE.Vector3) {
     if (this.of !== sim.flock) this.set(sim);
     sim.flock.all.forEach((k, i) => {
-      const { bug, tag: T } = this.kin[i], d = eye.distanceTo(T.position.set(k.pos.x, k.pos.y + 0.5, k.pos.z)); bug.root.visible = d < SEEN; if (bug.root.visible) bug.update(k, k.yaw, t + i * 0.37, false);
+      const { bug, tag: T } = this.kin[i], d = eye.distanceTo(T.position.set(k.pos.x, k.pos.y + 0.5, k.pos.z)); bug.root.visible = d < SEEN; if (bug.root.visible) { bug.update(k, k.yaw, t + i * 0.37, false); if (k.mode === 'sit') bug.root.position.add(this.up.set(k.up.x, k.up.y, k.up.z).multiplyScalar(lift(k.pos))); }
       const near = k.mode === 'dead' ? 0 : Math.min(1, Math.max(0, (46 - d) / 10)); T.material.opacity = Math.max(near * 0.85, k.mode === 'dead' ? 0 : sense); T.visible = T.material.opacity > 0.02;
     });
     const F = sim.flock, on = F.males > 0, W = sim.map.swarm, d = Math.hypot(eye.x - W.x, eye.y - W.y, eye.z - W.z), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), P = this.far.geometry.getAttribute('position') as THREE.BufferAttribute;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../core/vec';
 import { mat } from './detail';
+import { WELTS, WELT_GLSL } from './welts';
 
 /** 털 가닥이 보이는 거리. 이보다 멀면 껍질(furMaterial)만으로 충분하다 */
 export const STRAND_FAR = 60;
@@ -11,9 +12,10 @@ function strandMaterial() {
   const m = mat('plain', { roughness: 0.85, heat: 0.6, vertexColors: true }), before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
-    s.vertexShader = s.vertexShader
+    Object.assign(s.uniforms, WELTS); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${WELT_GLSL}`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(normal*.55+vec3(0.,1.,0.));') // 원뿔의 면이 아니라 털이 뻗은 쪽으로 빛을 받는다
-      .replace('#include <project_vertex>', `{ float far=length((modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz); transformed*=smoothstep(.7,2.2,far)*(1.-smoothstep(${(STRAND_FAR * 0.7).toFixed(1)},${STRAND_FAR.toFixed(1)},far)); }
+      .replace('#include <project_vertex>', `{ float far=length((modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz); if(uWeltN>0){ vec3 q=weltAt((modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz); transformed*=1.-.85*q.x; vColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(1.,.2,.17),q.y*.85); }
+        transformed*=smoothstep(.7,2.2,far)*(1.-smoothstep(${(STRAND_FAR * 0.7).toFixed(1)},${STRAND_FAR.toFixed(1)},far)); }
         #include <project_vertex>`);
   };
   m.customProgramCacheKey = () => 'strand';

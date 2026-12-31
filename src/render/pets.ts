@@ -8,6 +8,7 @@ import { rng } from '../core/vec';
 import type { HostState, Strike } from '../core/sim';
 import { addSense } from './detail';
 import { STRAND_FAR, Strands } from './strands';
+import { addWelts } from './welts';
 
 type V3 = [number, number, number];
 /** Surface nets: 거리장에서 매끈한 메시를 뽑는다. */
@@ -212,7 +213,7 @@ export function furMaterial(shell: number, height: number, skinCell: number, uSu
   };
   m.customProgramCacheKey = () => `fur-${height}-${skinCell}-${build}-${clump}-${fine}-${head}`;
   addSense(m, `mix(.98,.56,smoothstep(.24,.5,vFur${head ? '' : '*.9'}))`);
-  return m;
+  addWelts(m, true); return m;
 }
 
 function paint(g: THREE.BufferGeometry, f: (x: number, y: number, z: number, nz: number) => { c: THREE.Color; fur: number }) {
@@ -516,9 +517,9 @@ export class Pet {
     noseShape.moveTo(-0.02, 0.011); noseShape.quadraticCurveTo(0, 0.017, 0.02, 0.011);
     noseShape.quadraticCurveTo(0.017, -0.004, 0, -0.014); noseShape.quadraticCurveTo(-0.017, -0.004, -0.02, 0.011);
     const nose = new THREE.Mesh(new THREE.ExtrudeGeometry(noseShape, { depth: 0.006, bevelSize: 0.005, bevelThickness: 0.006, bevelSegments: 4, curveSegments: 12 }),
-      new THREE.MeshPhysicalMaterial({ color: 0xe59a9c, roughness: 0.45, clearcoat: 0.3 }));
+      addWelts(new THREE.MeshPhysicalMaterial({ color: 0xe59a9c, roughness: 0.45, clearcoat: 0.3 })));
     nose.position.set(0, -0.032, 0.206); nose.rotation.x = -0.2;
-    face.add(dog ? new THREE.Mesh(new THREE.SphereGeometry(0.031, 28, 20).scale(1.08 * big, 0.82 * big, 0.72 * big).translate(0, -0.024, 0.262 + dz), new THREE.MeshPhysicalMaterial({ color: puff ? 0x100e10 : 0x241c1f, roughness: puff ? 0.42 : 0.55, clearcoat: puff ? 0.6 : 0.3, clearcoatRoughness: puff ? 0.3 : 0.45 })) : nose);
+    face.add(dog ? new THREE.Mesh(new THREE.SphereGeometry(0.031, 28, 20).scale(1.08 * big, 0.82 * big, 0.72 * big).translate(0, -0.024, 0.262 + dz), addWelts(new THREE.MeshPhysicalMaterial({ color: puff ? 0x100e10 : 0x241c1f, roughness: puff ? 0.42 : 0.55, clearcoat: puff ? 0.6 : 0.3, clearcoatRoughness: puff ? 0.3 : 0.45 }), false, 0.28)) : nose);
     if (dog && !puff) {
       warp((face.children[face.children.length - 1] as THREE.Mesh).geometry, (v) => { // 아래로 좁아지고 앞이 납작하다
         const y = v.y + 0.024; v.x *= 1 + 7 * clamp(y, -0.03, 0.012); v.z = Math.min(v.z, 0.262 + dz + 0.0235 + y * 0.12) - 0.003 * Math.exp(-((v.x / 0.004) ** 2)) * smoothstep(0.012, -0.006, y);

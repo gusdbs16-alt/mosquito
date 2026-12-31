@@ -7,6 +7,7 @@ import { GameMap, MAPS, MapId } from './maps';
 import { Happening, Night } from './night';
 import { Pin, enter, pin, pinned, setStage } from './stage';
 import { Trap, TrapNote } from './traps';
+import { Welt, Welts } from './welts';
 import { Hit, distance, normal, probe, windAt } from './world';
 
 export interface Input {
@@ -58,6 +59,9 @@ export class Sim {
   readonly trap: Trap;
   readonly flock: Flock;
   readonly brood: Brood;
+  /** 물린 자국. 규칙에는 쓰이지 않고 화면이 그린다 */
+  readonly welts = new Welts();
+  private welt: Welt | null = null;
   /** 사람이 마지막으로 물린 자리 */
   private bite: Pin | null = null;
 
@@ -85,7 +89,7 @@ export class Sim {
     this.night.step(this, dt);
     setStage(this.night.stage);
     if (hold && this.mode === 'sit') this.ride(hold);
-    this.flock.step(this, dt);
+    this.flock.step(this, dt); this.welts.step(dt);
     this.trap.step(this, inp, dt);
     if (this.end) return;
     if (this.trap.stuck) this.feeding = false; else if (this.mode === 'fly') this.fly(inp, dt); else this.sit(inp, dt);
@@ -194,10 +198,10 @@ export class Sim {
     const on = this.on!, host = this.hosts.find((h) => h.def === on.host), zone = on.zone && ZONES[on.zone];
     this.feeding = !!(ready && host && zone && zone.flow > 0 && host.left > 0 && this.blood < C.maxBlood);
     if (this.feeding && host && zone) {
-      this.suck += dt;
+      this.suck += dt; if (this.suck <= dt * 1.5 || !this.welt) this.welt = this.welts.open(host.def.id, host.def.groups.find((g) => g.id === on.group)!, this.pos, this.up, true);
       if (host.def.id === 'human' && this.suck <= dt * 1.5) this.bite = pin(host.def.groups.find((g) => g.id === on.group)!, this.pos, this.up);
       const q = Math.min(zone.flow * (1 - C.hazeSlow * this.night.haze(this.pos)) * dt, host.left, C.maxBlood - this.blood), before = this.blood;
-      this.blood += q; host.left -= q; host.taken += q;
+      this.blood += q; host.left -= q; host.taken += q; this.welt.dose += q;
       if (before < C.eggBlood && this.blood >= C.eggBlood) this.events.push({ type: 'full' });
       if (host.left <= 1e-6) { host.left = 0; this.events.push({ type: 'drained', host }); }
       host.itch += zone.itch * (1 + C.itchRamp * this.suck) * (1 + C.crowd * this.flock.on(host)) * (host.awake > 0 ? C.awakeItch : 1) * dt;
