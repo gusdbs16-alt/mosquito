@@ -1,5 +1,6 @@
 import { C, HostId, TEMPER, ZONES, ZoneId } from './config';
 import { HOSTS, HostDef, LAID, Limb } from './hosts';
+import { Pose, poseOf, shakes, swivel } from './bend';
 import { Company, Flock, Kin, KinNote } from './flock';
 import type { Brood } from './life';
 import { V3, add, clamp, dist, dot, facing, len, mul, norm, rng, sub, toWorld, v } from './vec';
@@ -18,7 +19,7 @@ export interface Input {
 }
 export const idle = (): Input => ({ x: 0, z: 0, y: 0, yaw: Math.PI / 2, pitch: 0, boost: false, act: false, jump: false });
 
-export interface Strike { host: HostState; limb: Limb; target: V3; t: number; warn: number; air: boolean; done: boolean; /** 내가 아니라 다른 모기를 노린다 */ prey?: Kin }
+export interface Strike { host: HostState; limb: Limb; target: V3; t: number; warn: number; air: boolean; done: boolean; /** 맞는 표면의 바깥 방향, 팔꿈치를 내는 쪽, 시작하는 자세 */ n: V3; sw: number; from?: Pose; /** 내가 아니라 다른 모기를 노린다 */ prey?: Kin }
 export interface HostState { def: HostDef; itch: number; alert: number; awake: number; left: number; taken: number; coolIn: number; swatIn: number; /** 전에 물려서 조심하는 정도 0~2 */ wary: number }
 /** calm: 밤에 아무 일도 일어나지 않는다 (규칙 하나씩 시험할 때). 나머지는 생애(life.ts)가 정한다 */
 export interface SimOptions { calm?: boolean; map?: MapId; company?: Company; mated?: boolean; blood?: number; afloat?: boolean; brood?: Brood; wary?: Partial<Record<HostId, number>> }
@@ -128,7 +129,7 @@ export class Sim {
       d = distance(this.pos);
     }
     if (d < C.body * 0.5 && distance(from) > d) { this.pos = from; this.vel = mul(this.vel, 0.5); }
-    if (this.night.now.length && distance(this.pos) < C.body * 0.3) this.escape();
+    if ((this.night.now.length || this.night.nod) && distance(this.pos) < C.body * 0.3) this.escape();
   }
   /** 움직이는 몸과 가구 사이에 끼면 빠져나온다 */
   private escape() {
@@ -217,7 +218,7 @@ export class Sim {
     } else this.laying = 0;
   }
 
-  private mood(h: HostState, inp: Input, dt: number) {
+  mood(h: HostState, inp: Input, dt: number) {
     const k = TEMPER[h.def.id], flying = this.mode === 'fly';
     h.coolIn -= dt;
     if (h.coolIn <= 0) h.itch = Math.max(0, h.itch - C.itchCool * dt);
@@ -226,7 +227,7 @@ export class Sim {
     if (flying && near < hear) h.alert += k.annoy * (1 + 0.15 * h.wary) * (1 - near / hear) * (inp.boost ? 2 : 1) * dt;
     else h.alert = Math.max(0, h.alert - k.calm * dt);
 
-    const busy = this.strikes.some((s) => s.host === h);
+    const busy = this.busy(h);
     if (h.itch >= 1 && !busy && this.on?.host === h.def) {
       const limb = h.def.limbs.filter((l) => l.guards.includes(this.on!.group!)).sort((a, b) => dist(a.from, this.pos) - dist(b.from, this.pos))[0] ?? h.def.limbs[0];
       this.launch(h, limb, false);
@@ -248,12 +249,18 @@ export class Sim {
 
   /** 다른 모기를 때리러 간다. 손이 바쁘면 0, 아니면 예고 시간 */
   swat(h: HostState, prey: Kin): number {
-    if (this.strikes.some((s) => s.host === h)) return 0;
+    if (this.busy(h)) return 0;
     const limb = h.def.limbs.filter((l) => l.guards.includes(prey.group)).sort((a, b) => dist(a.from, prey.pos) - dist(b.from, prey.pos))[0] ?? h.def.limbs[0];
     this.launch(h, limb, false, prey.pos); const s = this.strikes[this.strikes.length - 1]; s.prey = prey; h.alert += TEMPER[h.def.id].strikeAlert * 0.4; return s.warn;
   }
+  private busy(h: HostState) { return this.strikes.some((s) => s.host === h && s.t < s.warn + C.busy); }
   private launch(host: HostState, limb: Limb, air: boolean, target = this.pos) {
-    const s: Strike = { host, limb, target: { ...target }, t: 0, warn: TEMPER[host.def.id].warn * (0.95 + this.rand() * 0.25) * (1 - 0.05 * host.wary), air, done: false };
+    const s: Strike = { host, limb, target: { ...target }, t: 0, warn: TEMPER[host.def.id].warn * (0.95 + this.rand() * 0.25) * (1 - 0.05 * host.wary), air, done: false, n: v(0, 1, 0), sw: 0 };
+    if (limb.chain) { // 허공은 바깥에서 안으로 쓸어 친다
+      const n = air ? add(add(mul(LAID.z, 0.75 * limb.chain.side), LAID.x, 0.35), LAID.y, 0.55) : normal(target); s.n = norm(v(n.x, Math.max(n.y, 0.15), n.z)); s.sw = air ? 0 : swivel(limb, s.target, s.n);
+      const old = this.strikes.find((q) => q.limb === limb); if (old) { s.from = poseOf(old); this.strikes = this.strikes.filter((q) => q !== old); }
+      if (this.on?.host === host.def && shakes(limb, this.on.group!, this.pos)) this.toss(); this.flock.shake(host, limb);
+    }
     this.strikes.push(s);
     this.events.push({ type: 'warn', strike: s });
   }
@@ -273,7 +280,7 @@ export class Sim {
       if (d < r) { this.finish(s.host.def.id); return; }
       if (d < r * 3 && this.mode === 'fly') this.vel = add(this.vel, norm(sub(this.pos, s.target)), 120 * (1 - d / (r * 3)));
     }
-    this.strikes = this.strikes.filter((s) => s.t < s.warn + 0.7);
+    this.strikes = this.strikes.filter((s) => s.t < s.warn + (s.limb.chain ? C.armBack : C.busy));
   }
 
   finish(end: End) {

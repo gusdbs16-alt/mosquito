@@ -1,6 +1,7 @@
 // 같은 밤을 나는 다른 모기들. 암컷은 저마다 피를 빨다가 맞기도 하고, 수컷은 한곳에 떼 지어 짝을 기다린다
 import { C, TEMPER, ZONES, ZoneId } from './config';
-import { Group, sdGroup, zoneOf } from './hosts';
+import { shakes } from './bend';
+import { Group, Limb, sdGroup, zoneOf } from './hosts';
 import type { HostState, Sim } from './sim';
 import { Pin, pin, pinned } from './stage';
 import { V3, add, dist, dot, len, mul, rng, sub, v } from './vec';
@@ -136,6 +137,8 @@ export class Flock {
     return null;
   }
 
+  /** 움직이는 팔다리에 앉아 있던 모기는 날아오른다 */
+  shake(h: HostState, l: Limb) { for (const k of this.all) if (k.mode === 'sit' && k.host === h && shakes(l, k.group, k.pos)) this.leave(k); }
   /** 손바닥이 닿은 모기는 죽는다 */
   slap(sim: Sim, h: HostState, at: V3) {
     for (const k of this.all) if (k.mode !== 'dead' && dist(k.pos, at) < TEMPER[h.def.id].hitR * 0.9) { k.mode = 'dead'; k.feeding = false; k.up = v(0, -1, 0); sim.events.push({ type: 'kin', note: 'dead', kin: k, host: h }); }

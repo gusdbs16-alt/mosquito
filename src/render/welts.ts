@@ -6,10 +6,9 @@ import { V3, dist } from '../core/vec';
 import { Welt, heightAt } from '../core/welts';
 
 const slots = () => ({ uWelt: { value: Array.from({ length: C.welts }, () => new THREE.Vector4(0, -999, 0, 0)) }, uWeltN: { value: 0 } });
-export type WeltUniforms = ReturnType<typeof slots>;
-/** 누워 있는 몸의 자국과, 때리느라 움직이는 팔의 자국 */
-export const WELTS = slots(), ARM_WELTS = slots();
-export const fill = (u: WeltUniforms, at: { p: V3; size: number }[]) => { u.uWeltN.value = Math.min(C.welts, at.length); for (let i = 0; i < u.uWeltN.value; i++) u.uWelt.value[i].set(at[i].p.x, at[i].p.y, at[i].p.z, at[i].size); };
+/** 자국의 자리. 사람은 누운 자세의 자리로 적고, 팔다리가 움직이면 render/bend.ts가 함께 휜다 */
+export const WELTS = slots();
+const fill = (u: typeof WELTS, at: { p: V3; size: number }[]) => { u.uWeltN.value = Math.min(C.welts, at.length); for (let i = 0; i < u.uWeltN.value; i++) u.uWelt.value[i].set(at[i].p.x, at[i].p.y, at[i].p.z, at[i].size); };
 
 /** 이 순간 자국들이 있는 곳 */
 let now: { w: Welt; p: V3; size: number }[] = [];

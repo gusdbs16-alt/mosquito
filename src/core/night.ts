@@ -1,10 +1,10 @@
 // 밤에 일어나는 일. 시드로 순서를 정하고, 동물의 걸음과 사람의 뒤척임, 바람과 소리를 만든다
 import { C, HostId } from './config';
-import { headTurn } from './hosts';
+import { HEAD, LAID, headTurn } from './hosts';
 import { PETS, PetId, PetState } from './pets';
 import type { Sim } from './sim';
 import { Stage, restStage } from './stage';
-import { V3, clamp, dist, dot, len, mix, mul, rng, sub, v } from './vec';
+import { V3, clamp, dist, dot, len, mix, mul, rng, sub, toLocal, v } from './vec';
 import { MAP, underSky } from './world';
 
 export type HappenId = 'snore' | 'turn' | 'phone' | 'gust' | 'storm' | 'car' | 'coil' | 'stroll' | 'dream' | 'chorus';
@@ -31,7 +31,7 @@ export class Night {
 
   get(id: HappenId) { return this.now.find((h) => h.id === id); }
   /** 이번 걸음에 이 몸이 움직이는가 */
-  moves(id: HostId, group?: string): boolean { return id !== 'human' && this.looking.has(id) ? true : id === 'human' ? (group === 'head' || group === 'hair') && !!this.get('turn') : this.now.some((h) => h.pet === id); }
+  moves(id: HostId, group?: string): boolean { return id !== 'human' && this.looking.has(id) ? true : id === 'human' ? (group === 'head' || group === 'hair') && (!!this.get('turn') || this.nod) : this.now.some((h) => h.pet === id); }
   walking(id: HostId) { return this.now.some((h) => h.id === 'stroll' && h.pet === id); }
 
   /** 시험과 화면 확인에서 바로 일으킬 때도 쓴다 */
@@ -52,6 +52,16 @@ export class Night {
   }
   private turnFrom = 0;
   private looking = new Set<PetId>();
+  /** 깬 사람의 고개가 움직이는 중인가, 잠들면 돌아갈 자리 */
+  nod = false; private home = 0;
+  /** 깬 사람은 날아다니는 모기 쪽으로 고개를 돌린다 */
+  private follow(sim: Sim, dt: number) {
+    const up = sim.hosts[0].awake > 0; if (this.get('turn') || (!up && !this.nod)) { if (this.get('turn')) this.nod = false; return; }
+    if (!this.nod) { this.home = this.stage.head.a; this.nod = true; }
+    const seen = up && sim.mode === 'fly', p = toLocal(LAID, sim.pos), h = toLocal(LAID, HEAD.o), want = seen ? clamp(Math.atan2(p.z - h.z, Math.max(p.y - h.y, 1)), -C.headTurn, C.headTurn) : this.home, a = this.stage.head.a;
+    if (!up && Math.abs(want - a) < 2e-3) { this.stage.head = { a: this.home }; this.nod = false; return; }
+    this.stage.head = { a: a + clamp((want - a) * 5, -C.headSpeed, C.headSpeed) * dt };
+  }
   /** 깨어 있는 동물은 날아다니는 모기를 눈으로 쫓는다 */
   private gaze(sim: Sim, dt: number) {
     for (const h of sim.hosts) {
@@ -69,7 +79,7 @@ export class Night {
       const k = this.bag.findIndex((id) => this.begin(sim, id));
       if (k >= 0) { this.bag.splice(k, 1); this.next = sim.t + C.eventGap[0] + this.rand() * (C.eventGap[1] - C.eventGap[0]); } else this.next = sim.t + 2;
     }
-    this.gaze(sim, dt);
+    this.gaze(sim, dt); this.follow(sim, dt);
     for (const h of this.now) { h.t += dt; this.run(sim, h, dt); }
     if (this.now.some((h) => h.t >= h.dur)) this.now = this.now.filter((h) => h.t < h.dur);
   }

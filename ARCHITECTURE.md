@@ -9,6 +9,7 @@ src/core/      게임 규칙. 화면을 모른다
   world.ts     지금 맵(MAP)의 충돌 질의와 바람
   traps.ts     거미줄, 개구리, 포충등
   hosts.ts     사람의 몸, 상대 목록, 무는 자리(zone), 때리는 팔다리(limb)
+  bend.ts      사람의 팔다리가 움직이는 자세. 관절에서 휘고, 이불과 어깨가 끌려가는 정도도 정한다 (quat.ts는 회전 계산)
   pets.ts      매니, 짭담이, 우유, 호빵이의 뼈대와 자세, 털 길이, 부딪히는 몸
   stage.ts     맵 바꾸기(enter), 몸의 지금 자세(걷는 동물, 고개)와 몸에 붙은 점(pin)
   night.ts     밤에 일어나는 일 열 가지의 순서와 규칙
@@ -17,7 +18,7 @@ src/core/      게임 규칙. 화면을 모른다
   life.ts      밤과 밤 사이. 며칠이 지나고, 알이 자라고, 딸이 대를 잇는다
   sim.ts       한 걸음(step) 진행: 비행, 착지, 흡혈, 가려움, 때리기, 알 낳기
 src/dev/bot.ts 자동 플레이. 시험과 ?bot 화면이 함께 쓴다
-src/render/    three.js 화면. core의 상태를 읽기만 한다 (hosts.ts 사람, pets.ts 동물의 털과 옷, strands.ts 가까이서 보이는 털 한 올, room.ts 맵의 물건과 빛, places/ 맵마다의 꾸밈, mosquito.ts 모기 한 마리, flock.ts 다른 모기와 이름표, brood.ts 물 위의 알과 장구벌레, welts.ts 물린 자국의 셰이더, weather.ts 비·차 불빛·연기)
+src/render/    three.js 화면. core의 상태를 읽기만 한다 (hosts.ts 사람, pets.ts 동물의 털과 옷, strands.ts 가까이서 보이는 털 한 올, room.ts 맵의 물건과 빛, places/ 맵마다의 꾸밈, mosquito.ts 모기 한 마리, flock.ts 다른 모기와 이름표, brood.ts 물 위의 알과 장구벌레, welts.ts 물린 자국의 셰이더, bend.ts 사람의 몸과 이불을 휘는 셰이더, weather.ts 비·차 불빛·연기)
 src/audio/     WebAudio로 만드는 소리
 src/ui/        HUD와 시작·끝 화면
 src/main.ts    입력 → core → 화면 연결
@@ -33,7 +34,9 @@ core는 1/120초 고정 간격으로 진행한다. 화면이 알아야 할 순�
 
 `Sim`은 하룻밤만 안다. 밤이 끝나면 main이 `life.ts`의 `rest`(다음 밤)나 `heir`(딸)로 다음 생애를 만들고 `nightOf`로 새 `Sim`을 연다. 생애는 밤이 끝날 때마다 localStorage에 저장한다.
 
-물린 자국은 화면에서만 솟는다. 부딪히는 표면은 그대로이고, 부은 자리에 앉은 모기는 `render/welts.ts`의 `lift`만큼 높이 그린다. 때리는 팔은 따로 그린 모형이라 `hosts.ts`의 `carry`가 자국을 옮겨 붙인다.
+물린 자국은 화면에서만 솟는다. 부딪히는 표면은 그대로이고, 부은 자리에 앉은 모기는 `render/welts.ts`의 `lift`만큼 높이 그린다. 사람의 자국은 누운 자세의 자리로 적혀 있고, 팔다리가 움직이면 살과 함께 휜다.
+
+사람이 움직일 때 다른 모형으로 바꾸지 않는다. 누워 있는 메시를 `core/bend.ts`의 자세로 휜다(셰이더도 같은 식). 뼈의 길이는 변하지 않고, 자세는 관절의 굽은 각끼리 섞는다. 때리는 동안의 팔다리는 부딪히지 않고, 그 위에 앉은 모기는 떨어진다(`shakes`). 이불은 `render/bend.ts`가 다리 위에 걸치고 팔 밑에서 누른다.
 
 동물의 무는 자리는 `pets.ts`가 털 길이로 정한다. 털이 `C.snout`보다 짧은 곳에서만 피가 난다. 자리를 늘리려면 털을 짧게 한다.
 

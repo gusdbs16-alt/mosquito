@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { Group, HAIR_LONG, HEAD, HOSTS, LAID, Limb, limbPieces, sdLocal } from '../core/hosts';
+import { along, bend, poseOf } from '../core/bend';
+import { Group, HAIR_LONG, HEAD, HOSTS, LAID, sdLocal } from '../core/hosts';
 import { PetId } from '../core/pets';
-import { rng, toLocal, v } from '../core/vec';
-import type { Sim, Strike } from '../core/sim';
+import { rng, toLocal, toWorld, v } from '../core/vec';
+import type { Sim } from '../core/sim';
+import { Rig, bendHairs, bendLimb, dragCloth } from './bend';
 import { mat } from './detail';
 import { meshGroup } from './nets';
 import { Pet, furMaterial } from './pets';
 import { Strands } from './strands';
-import { ARM_WELTS, fill, placed } from './welts';
+import { placed } from './welts';
 
 interface HairSpec { n: number; long: number; wide: number; lift: number; w: 0 | 2; colors: number[]; heat: number }
 const ARM: HairSpec = { n: 420, long: 0.8, wide: 0.012, lift: 0.4, w: 0, colors: [0x4a2f22, 0x5d3d2c], heat: 0.5 }, LEG: HairSpec = { ...ARM, n: 700, long: 0.95 };
@@ -89,47 +91,38 @@ class Face {
 }
 
 const HAIR_SHELLS = 14;
-interface Rig { limb: Limb; rest: THREE.Object3D; root: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; end: THREE.Mesh; strike: Strike | null; /** 움직이는 팔에 옮겨 붙인 자국 */ welts: { o: THREE.Mesh; at: THREE.Vector3; size: number }[] }
-
 export class HostsView {
   root = new THREE.Group();
-  /** 움직이는 팔에 붙은 자국의 자리 (시험에서도 본다) */
-  carried: { p: THREE.Vector3; size: number }[] = [];
   private rigs: Rig[] = [];
   private breath: THREE.Object3D[] = [];
   private face!: Face;
   private turning: THREE.Object3D[] = [];
   private bed = new THREE.Group(); private pose0 = '';
-  private fuzz: { m: THREE.Object3D; g: Group }[] = [];
+  private fuzz: { m: THREE.Object3D; r: Rig }[] = [];
   readonly pets: Pet[] = [];
   private loud = 0;
   private locks!: Strands;
-  private skin = mat('body', { vertexColors: true, roughness: 0.62, heat: 1 });
-  private armSkin = mat('body', { vertexColors: true, roughness: 0.62, heat: 1, welts: ARM_WELTS });
 
   constructor() {
     let seed = 11; this.bed.matrixAutoUpdate = false; this.root.add(this.bed);
     for (const h of HOSTS) {
       if (h.id !== 'human') { const p = new Pet(h.id as PetId); this.pets.push(p); this.root.add(p.root); continue; }
-      const by: Record<string, THREE.Object3D> = {};
+      this.rigs = h.limbs.map((l) => new Rig(l, l.chain!)); const rig = (id: string) => this.rigs.find((r) => r.limb.id === id)!, arms = [rig('armL'), rig('armR')], legs = [rig('legL'), rig('legR')];
       for (const g of h.groups) {
-        const o = new THREE.Group(), geo = meshGroup(g), m = new THREE.Mesh(geo, g.id === 'blanket' ? mat('quilt', { heat: 0.45 }) : g.id === 'hair' ? furMaterial(0, HAIR_LONG, 0.2) : g.id === 'head' ? mat('body', { vertexColors: true, roughness: 0.62, heat: 1, vein: 0 }) : this.skin);
+        const o = new THREE.Group(), geo = meshGroup(g), m = new THREE.Mesh(geo, g.id === 'blanket' ? mat('quilt', { heat: 0.45 }) : g.id === 'hair' ? furMaterial(0, HAIR_LONG, 0.2) : mat('body', { vertexColors: true, roughness: 0.62, heat: 1, vein: g.id === 'head' ? 0 : 1 }));
         m.castShadow = m.receiveShadow = true; o.add(m);
-        if (HAIR[g.id]) { const f = hairs(geo, HAIR[g.id], seed++); o.add(f); this.fuzz.push({ m: f, g }); }
+        const own = m.material as THREE.Material, r = this.rigs.find((q) => q.limb.group === g.id);
+        if (r) { const f = hairs(geo, HAIR[g.id], seed++); bendLimb(m, own, r); bendHairs(f, r); o.add(f); this.fuzz.push({ m: f, r }); }
+        else if (g.id === 'torso' || g.id === 'blanket') dragCloth(m, own, arms, legs, g.id === 'blanket' ? (x, z) => { let y = 90; for (let i = 0; i < 40; i++) { const d = sdLocal(g, v(x, y, z)); if (d < 0.05 || y < 46) break; y -= d; } return y; } : undefined);
         if (g.id === 'head') { this.face = new Face(g); o.add(this.face.root); }
         if (g.id === 'hair') { // 매니네 털과 같은 방법으로 머리카락을 심는다
           geo.setAttribute('aFur', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count).fill(1), 1));
           for (let i = 1; i <= HAIR_SHELLS; i++) { const f = new THREE.Mesh(geo, furMaterial(i, HAIR_LONG, 0.2, { value: 0 }, HAIR_SHELLS)); f.receiveShadow = true; o.add(f); }
           this.locks = new Strands(m, { count: 26000, tall: HAIR_LONG, wide: 0.034, curl: true, seed: 5, comb: [0, -0.1, 0], cell: 7, parent: o });
         }
-        const own = g.frame === HEAD; if (own) { o.matrixAutoUpdate = false; this.turning.push(o); }
-        by[g.id] = o; (own ? this.root : this.bed).add(o);
+        const turns = g.frame === HEAD; if (turns) { o.matrixAutoUpdate = false; this.turning.push(o); }
+        (turns ? this.root : this.bed).add(o);
         if (g.id === 'blanket' || g.id === 'torso') this.breath.push(o);
-      }
-      for (const limb of h.limbs) {
-        const p = limbPieces(limb), root = new THREE.Group(), mk = (g: typeof p.upper) => { const m = new THREE.Mesh(meshGroup(g), this.armSkin); m.castShadow = true; root.add(m); return m; };
-        root.visible = false; this.root.add(root);
-        this.rigs.push({ limb, rest: by[limb.group], root, upper: mk(p.upper), lower: mk(p.lower), end: mk(p.end), strike: null, welts: [] });
       }
     }
   }
@@ -138,7 +131,8 @@ export class HostsView {
   update(sim: Sim, t: number, dt: number, eye: THREE.Vector3): boolean {
     const snore = sim.night.get('snore'), loud = snore ? Math.min(1, snore.t, snore.dur - snore.t) : 0; this.loud += (loud - this.loud) * Math.min(1, dt * 4);
     for (const b of this.breath) b.scale.y = 1 + (0.006 + 0.012 * this.loud) * Math.sin(t * 1.5);
-    for (const { m, g: { box: { lo, hi } } } of this.fuzz) m.visible = Math.hypot((lo.x + hi.x) / 2 - eye.x, hi.y - eye.y, (lo.z + hi.z) / 2 - eye.z) < 55;
+    // 솜털은 팔꿈치나 무릎이 가까울 때만 그린다
+    for (const { m, r } of this.fuzz) { const b = r.on ? r.u.b.value[0] : r.u.a.value[0], c = toWorld(LAID, v(b.x, b.y, b.z)); m.visible = Math.hypot(c.x - eye.x, c.y - eye.y, c.z - eye.z) < 45; }
     this.locks.update(eye, Math.hypot(HEAD.o.x - eye.x, HEAD.o.y - eye.y, HEAD.o.z - eye.z) < 90);
     let moving = false;
     const pose = `${sim.map.id}${HEAD.z.y}`;
@@ -148,45 +142,11 @@ export class HostsView {
     }
     const look = toLocal(HEAD, sim.pos); this.face.update(t, dt, sim.hosts[0].awake > 0, this.loud, X.set(look.x, look.y, look.z));
     for (const p of this.pets) { const h = sim.hosts.find((q) => q.def.id === p.id)!; if (p.update(h, sim.strikes.find((q) => q.host === h), t, dt, eye)) moving = true; }
-    for (const r of this.rigs) {
-      const s = sim.strikes.find((q) => q.limb === r.limb) ?? null;
-      if (!!s !== r.root.visible) moving = true;
-      r.root.visible = !!s; r.rest.visible = !s;
-      if (s) { moving = true; if (r.strike !== s) this.carry(r, s); this.pose(r, s); } r.strike = s;
-    }
-    this.carried = this.rigs.flatMap((r) => (r.strike ? r.welts.map((w) => { w.o.updateMatrix(); return { p: w.at.clone().applyMatrix4(w.o.matrix), size: w.size }; }) : [])); fill(ARM_WELTS, this.carried);
+    for (const r of this.rigs) { const k = sim.strikes.find((q) => q.limb === r.limb); if (k || r.on) { moving = true; r.set(k ? poseOf(k) : null); } }
     return moving;
   }
 
-  /** 누운 팔의 자국을 때리는 팔의 같은 자리로 옮긴다 */
-  private carry(r: Rig, s: Strike) {
-    this.pose(r, { ...s, t: 0 }); const g = limbPieces(r.limb), P = [[r.upper, g.upper, r.limb.l1], [r.lower, g.lower, r.limb.l2], [r.end, g.end, 12]] as const;
-    r.welts = placed().filter(({ w }) => w.host === 'human' && w.group === r.limb.group).map(({ p, size }) => {
-      const best = P.map(([o, q, l]) => { o.updateMatrix(); const at = new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(o.matrix.clone().invert()); return { o, q, at, d: Math.hypot(at.x - THREE.MathUtils.clamp(at.x, 0, l), at.y, at.z) }; }).reduce((a, b) => (b.d < a.d ? b : a)), { at } = best, l = Math.hypot(at.y, at.z) || 1;
-      for (let i = 0; i < 4; i++) { const d = sdLocal(best.q, v(at.x, at.y, at.z)); at.y -= (at.y / l) * d; at.z -= (at.z / l) * d; } return { o: best.o, at, size }; });
-  }
-  private pose(r: Rig, s: Strike) {
-    const l = r.limb, from = new THREE.Vector3(l.from.x, l.from.y, l.from.z), rest = new THREE.Vector3(l.rest.x, l.rest.y, l.rest.z), T = new THREE.Vector3(s.target.x, s.target.y, s.target.z);
-    const flat = new THREE.Vector3(T.x - from.x, 0, T.z - from.z).normalize(), palm = l.end === 'hand' ? 6.5 : l.end === 'foot' ? 8 : 3;
-    const hit = T.clone().addScaledVector(flat, -palm).add(new THREE.Vector3(0, s.air ? 0 : 2.6, 0));
-    const lift = l.end === 'hand' ? 26 : 15, hover = hit.clone().add(new THREE.Vector3(0, lift, 0)).addScaledVector(flat, -6);
-    const slam = 0.13, w = new THREE.Vector3(), ease = (x: number) => x * x * (3 - 2 * x);
-    if (s.t < s.warn - slam) w.lerpVectors(rest, hover, ease(Math.min(1, s.t / (s.warn * 0.6))));
-    else if (s.t < s.warn) w.lerpVectors(hover, hit, ((s.t - s.warn + slam) / slam) ** 2);
-    else w.lerpVectors(hit, rest, ease(Math.max(0, (s.t - s.warn - 0.25) / 0.45)));
-    // 두 마디 역기구학. 조금 모자라면 아래 마디를 늘인다
-    const d = w.clone().sub(from), D = Math.max(1, d.length()), max = l.l1 + l.l2, k = D > max * 0.99 ? D / (max * 0.99) : 1, a = l.l1 * k, b = l.l2 * k;
-    const cos = THREE.MathUtils.clamp((a * a + D * D - b * b) / (2 * a * D), -1, 1), dir = d.divideScalar(D);
-    const side = new THREE.Vector3(0, 1, 0).addScaledVector(dir, -dir.y).normalize();
-    const elbow = from.clone().addScaledVector(dir, a * cos).addScaledVector(side, a * Math.sqrt(1 - cos * cos));
-    aim(r.upper, from, elbow, k); aim(r.lower, elbow, w, k);
-    const tilt = s.t < s.warn - slam ? 0.5 : 0;
-    aim(r.end, w, w.clone().add(flat).add(new THREE.Vector3(0, tilt, 0)), 1);
-  }
+  /** 움직이는 팔다리에 붙은 자국의 지금 자리 (시험에서 본다) */
+  get carried() { return this.rigs.flatMap((r) => (r.bones ? placed().filter(({ w }) => w.host === 'human' && w.group === r.limb.group).map(({ p, size }) => ({ p: toWorld(LAID, bend(r.chain, r.bones!, toLocal(LAID, p), along(r.chain, toLocal(LAID, p)))), size })) : [])); }
 }
-const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();
-function aim(o: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, stretch: number) {
-  X.subVectors(b, a).normalize(); Z.crossVectors(X, Y.set(0, 1, 0));
-  if (Z.lengthSq() < 1e-4) Z.set(0, 0, 1); Z.normalize(); Y.crossVectors(Z, X);
-  o.position.copy(a); o.quaternion.setFromRotationMatrix(M.makeBasis(X, Y, Z)); o.scale.set(stretch, 1, 1);
-}
+const X = new THREE.Vector3();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { QUILT } from '../core/hosts';
-import { WELTS, WELT_GLSL, WeltUniforms } from './welts';
+import { WELTS, WELT_GLSL } from './welts';
 
 /** 모든 재질이 함께 쓰는 값 */
 export const shared = {
@@ -89,10 +89,10 @@ const TINT: Record<Kind, string> = {
   spotted: `diffuseColor.rgb*=mix(1.,.55,smoothstep(.62,.7,vn(vObj*.62)))*(.9+.2*vn(vObj*2.));`,
 };
 
-export function mat(kind: Kind, p: THREE.MeshStandardMaterialParameters & { heat?: number; vein?: number; welts?: WeltUniforms } = {}): THREE.MeshStandardMaterial {
-  const { heat = 0.06, vein = 1, welts = WELTS, ...rest } = p, m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...rest });
+export function mat(kind: Kind, p: THREE.MeshStandardMaterialParameters & { heat?: number; vein?: number } = {}): THREE.MeshStandardMaterial {
+  const { heat = 0.06, vein = 1, ...rest } = p, m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...rest });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, MOVING, { uHeat: { value: heat }, uVein: { value: vein } }, kind === 'body' ? welts : {});
+    Object.assign(s.uniforms, shared, MOVING, { uHeat: { value: heat }, uVein: { value: vein } }, kind === 'body' ? WELTS : {});
     const at = kind === 'body' ? 'attribute vec3 aMat; varying vec3 vMat; varying vec3 vW; ' + WELT_GLSL : '';
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${at} varying vec3 vObj;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'body' ? 'vObj=position; vMat=aMat; vW=(modelMatrix*vec4(position,1.)).xyz; if(uWeltN>0) transformed+=normal*weltH(vW)*aMat.x;' : kind === 'quilt' ? 'vObj=position;' : 'vObj=(modelMatrix*vec4(position,1.)).xyz;'}`);
