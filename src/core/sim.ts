@@ -153,7 +153,7 @@ export class Sim {
   }
   /** 물린 자리를 긁는다. 물린 적이 없으면 배를 긁는다 */
   scratch(h: HostState) {
-    const p = this.bite ? pinned(this.bite).p : toWorld(LAID, v(-122, 73, -122)), g = this.bite?.g.id ?? 'blanket', limb = h.def.limbs.find((l) => l.guards.includes(g)) ?? h.def.limbs[0];
+    const p = this.bite ? pinned(this.bite).p : toWorld(LAID, v(-124, 67, -126)), g = this.bite?.g.id ?? 'blanket', limb = h.def.limbs.find((l) => l.guards.includes(g)) ?? h.def.limbs[0];
     this.launch(h, limb, false, p);
   }
   /** 팔을 뻗어 물건을 짚는다 */

@@ -8,7 +8,8 @@ src/core/      게임 규칙. 화면을 모른다
   maps/        맵 네 곳의 가구, 잠자리, 물, 걷는 길, 일어나는 일 (kit.ts에 형식과 도구)
   world.ts     지금 맵(MAP)의 충돌 질의와 바람
   traps.ts     거미줄, 개구리, 포충등
-  hosts.ts     사람의 몸, 상대 목록, 무는 자리(zone), 때리는 팔다리(limb)
+  body.ts      사람의 부딪히는 몸. 구운 거리장(field.bin)을 읽고 고개가 돌아간 만큼 되돌려 잰다. 뼈와 자리는 human.json
+  hosts.ts     상대 목록, 무는 자리(zone), 때리는 팔다리(limb)
   bend.ts      사람의 팔다리가 움직이는 자세. 관절에서 휘고, 이불과 어깨가 끌려가는 정도도 정한다 (quat.ts는 회전 계산)
   pets.ts      매니, 짭담이, 우유, 호빵이의 뼈대와 자세, 털 길이, 부딪히는 몸
   stage.ts     맵 바꾸기(enter), 몸의 지금 자세(걷는 동물, 고개)와 몸에 붙은 점(pin)
@@ -18,11 +19,12 @@ src/core/      게임 규칙. 화면을 모른다
   life.ts      밤과 밤 사이. 며칠이 지나고, 알이 자라고, 딸이 대를 잇는다
   sim.ts       한 걸음(step) 진행: 비행, 착지, 흡혈, 가려움, 때리기, 알 낳기
 src/dev/bot.ts 자동 플레이. 시험과 ?bot 화면이 함께 쓴다
-src/render/    three.js 화면. core의 상태를 읽기만 한다 (hosts.ts 사람, pets.ts 동물의 털과 옷, strands.ts 가까이서 보이는 털 한 올, room.ts 맵의 물건과 빛, places/ 맵마다의 꾸밈, mosquito.ts 모기 한 마리, flock.ts 다른 모기와 이름표, brood.ts 물 위의 알과 장구벌레, welts.ts 물린 자국의 셰이더, bend.ts 사람의 몸과 이불을 휘는 셰이더, weather.ts 비·차 불빛·연기)
+src/render/    three.js 화면. core의 상태를 읽기만 한다 (human.ts 사람의 메시와 살·머리카락·천·그늘, hosts.ts 사람과 동물을 모음, pets.ts 동물의 털과 옷, strands.ts 가까이서 보이는 털 한 올, room.ts 맵의 물건과 빛, places/ 맵마다의 꾸밈, mosquito.ts 모기 한 마리, flock.ts 다른 모기와 이름표, brood.ts 물 위의 알과 장구벌레, welts.ts 물린 자국의 셰이더, bend.ts 사람의 몸과 이불을 휘는 셰이더, weather.ts 비·차 불빛·연기)
 src/audio/     WebAudio로 만드는 소리
 src/ui/        HUD와 시작·끝 화면
 src/main.ts    입력 → core → 화면 연결
 tests/         단위 시험(*.test.ts)과 브라우저 시험(play.mjs)
+scripts/human/ 사람을 만드는 Python. 결과는 src/assets/human/과 src/core/human.json
 scripts/lint_harness.mjs  위 규칙을 어긴 곳을 찾는다
 ```
 
@@ -39,6 +41,10 @@ core는 1/120초 고정 간격으로 진행한다. 화면이 알아야 할 순�
 다른 모기는 멀수록 크게 그린다(`render/flock.ts`의 `grown`, `config.ts`의 `kinNear`, `kinGrow`). 6cm 안에서는 실제 크기이고, 수컷은 서로 겹치지 않게 `maleGrow`배까지만 키운다. 부딪히거나 맞는 판정은 늘 실제 크기로 한다. 어두운 곳에서는 밝게, 살이나 흰 털 위에서는 어둡게 그린다(`render/mosquito.ts`의 `far`).
 
 사람이 움직일 때 다른 모형으로 바꾸지 않는다. 누워 있는 메시를 `core/bend.ts`의 자세로 휜다(셰이더도 같은 식). 뼈의 길이는 변하지 않고, 자세는 관절의 굽은 각끼리 섞는다. 때리는 동안의 팔다리는 부딪히지 않고, 그 위에 앉은 모기는 떨어진다(`shakes`). 이불은 `render/bend.ts`가 다리 위에 걸치고 팔 밑에서 누른다.
+
+사람은 동물과 따로 만든다. `scripts/human/build.py`가 몸(body) → 옷(wear) → 이불(quilt) → 손 놓기(settle) → 굽기(bake) → 무늬(paint) 차례로 하고, 중간 결과는 `tmp/human/`에 남아 바뀐 단계부터 다시 할 수 있다. 보이는 메시와 부딪히는 거리장이 한 번에 나오므로 둘 중 하나만 고치지 않는다. 좌표는 누운 자리(LAID), 고개는 위를 본 자세다. 고개 돌리기는 `body.ts`의 `turned`와 `human.ts`의 `TURN`이 같은 식이다.
+
+메시의 `ao`는 그늘이다. 첫 값은 모두 누워 있을 때, 둘째 값은 팔다리가 떠났을 때이고, 움직인 만큼 섞는다. main은 두 파일을 다 읽은 뒤에 게임을 만든다(시험은 `tests/setup.mjs`).
 
 동물의 무는 자리는 `pets.ts`가 털 길이로 정한다. 털이 `C.snout`보다 짧은 곳에서만 피가 난다. 자리를 늘리려면 털을 짧게 한다.
 

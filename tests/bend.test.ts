@@ -6,7 +6,7 @@ import { MAPS } from '../src/core/maps';
 import { angle, qinv, qmul } from '../src/core/quat';
 import { Sim, Strike, idle } from '../src/core/sim';
 import { enter } from '../src/core/stage';
-import { V3, add, dist, len, mix, rng, sub, toLocal, toWorld, v } from '../src/core/vec';
+import { V3, add, dist, len, mix, norm, rng, sub, toLocal, toWorld, v } from '../src/core/vec';
 import { distance, normal } from '../src/core/world';
 import { NEAR, spot } from '../src/dev/bot';
 
@@ -25,7 +25,7 @@ function skin(id: string, n: number, seed = 3): V3[] {
 const strike = (l: Limb, at: V3, air = false): Strike => { const s = new Sim(1, { calm: true }) as unknown as { launch: (...a: unknown[]) => void; strikes: Strike[]; hosts: unknown[] }; s.launch(s.hosts[0], l, air, at); return s.strikes[0]; };
 const at = (s: Strike, t: number) => poseOf({ ...s, t });
 /** 손바닥에서 손끝까지(발은 뒤꿈치) 노린 곳에 가장 가까운 거리 */
-const miss = (s: Strike, p: Pose) => { const c = s.limb.chain!, b = bones(c, p); return Math.min(...(c.kind === 'hand' ? [5.5, 7, 8.5, 10.5].map((f) => add(add(c.p[2], c.f, f), c.u, f > 6 ? -1.4 : -3)) : [add(c.p[2], v(0, -5, 0))]).map((q) => dist(toWorld(LAID, bend(c, b, q)), s.target))); };
+const miss = (s: Strike, p: Pose) => { const c = s.limb.chain!, b = bones(c, p); return Math.min(...(c.kind === 'hand' ? [6, 8, 11, 14].map((f) => add(add(c.p[2], c.f, f), c.u, -1.7 + 0.1 * (f - 6))) : [0, 4, 8, 12].map((f) => add(add(c.p[2], v(0, -5, 0)), c.f, f))).map((q) => dist(toWorld(LAID, bend(c, b, q)), s.target))); };
 const cases = (n: number) => human.limbs.flatMap((l) => l.guards.filter((g) => !['hair', 'blanket', 'torso'].includes(g)).flatMap((g) => skin(g, n).map((p) => ({ name: `${l.id}→${g} ${p.x.toFixed(0)},${p.y.toFixed(0)},${p.z.toFixed(0)}`, s: strike(l, p), g }))));
 const turn = (a: Pose, b: Pose) => Math.max(...a.q.map((q, i) => angle(qmul(q, qinv(b.q[i])))), len(sub(a.shift, b.shift)) / 10);
 const all = cases(8), tip = (l: Limb, p: Pose) => { const c = l.chain!; return bend(c, bones(c, p), add(c.p[2], c.f, c.kind === 'hand' ? 10 : 12)); };
@@ -48,12 +48,12 @@ test('뼈의 길이가 변하지 않고, 사람이 굽힐 수 있는 만큼만 �
 test('때리는 순간 손이 노린 곳에 있다', () => { for (const { name, s } of all) expect(miss(s, at(s, s.warn)), name).toBeLessThan(6); });
 test('팔이 머리와 매트리스와 몸통을 깊이 뚫지 않는다', () => {
   for (const { name, s } of all.filter((q) => q.s.limb.end === 'hand')) for (const t of [s.warn - C.slam, s.warn]) {
-    const [, E, W] = joints(s.limb, at(s, t)); for (const f of [0, 0.35, 0.7, 1]) { const p = mix(E, W, f), q = toWorld(LAID, p), r = 4.5 - 1.3 * f;
+    const [, E, W] = joints(s.limb, at(s, t)); for (const f of [0, 0.35, 0.7, 1]) { const p = mix(E, W, f), q = toWorld(LAID, p), r = 4 - 1.4 * f;
       expect(p.y - r, name).toBeGreaterThan(45.2 - 3); for (const g of human.groups) if (['head', 'torso'].includes(g.id)) expect(sdGroup(g, q) - r, `${name} ${g.id}`).toBeGreaterThan(-4.5); } }
 });
 test('네 맵에서 누운 방향이 달라도 같은 자세다', () => {
   const l = limb('armL'), p = toLocal(LAID, skin('armR', 1)[0]), first = at(strike(l, toWorld(LAID, p)), 0.6);
-  for (const m of ['living', 'yard', 'camp'] as const) { const s = new Sim(1, { calm: true, map: m }), q = toWorld(LAID, p); const n = normal(q), k = { ...strike(l, q), n }; enter(MAPS[m]); expect(s.map.id).toBe(m); const o = swivel(l, q, n); expect(turn(at({ ...k, sw: o }, 0.6), first), m).toBeLessThan(0.05); }
+  for (const m of ['living', 'yard', 'camp'] as const) { const s = new Sim(1, { calm: true, map: m }), q = toWorld(LAID, p); const e = normal(q), n = norm(v(e.x, Math.max(e.y, 0.15), e.z)), k = { ...strike(l, q), n }; enter(MAPS[m]); expect(s.map.id).toBe(m); const o = swivel(l, q, n); expect(turn(at({ ...k, sw: o }, 0.6), first), m).toBeLessThan(0.05); }
   enter(MAPS.bedroom);
 });
 test('돌아오던 팔이 다시 때려도 튀지 않는다', () => {

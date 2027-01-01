@@ -1,6 +1,6 @@
 import { box, cap, cyl, ell } from '../sdf';
 import { v } from '../vec';
-import { GameMap, Lying, PILLOW, Solid, bedside, lay, legs } from './kit';
+import { GameMap, Lying, Solid, bedside, lay, legs } from './kit';
 
 const human: Lying = { at: v(-60, 26, -60), turn: 3 }, phone = v(16, 29.4, 20), coil = v(40, 29.6, 8), many = { at: v(180, 40.1, -10), yaw: -0.5 }, milk = { at: v(-76, 0.8, 128), yaw: -1.25 }, hoppang = { at: v(-24, 0.8, 166), yaw: -0.45 };
 /** 침엽수. [x, z, 밑동 굵기, 잎의 반 너비] */
@@ -23,7 +23,7 @@ export const camp: GameMap = {
   trap: { kind: 'zapper', at: v(214, 150, -126), r: 6.4 },
   solids: [
     // 에어매트, 그늘막
-    { s: lay(human, v(-126, 32.4, -130), v(106, 12.8, 60), 7), look: 'mattress', tint: 0x5b6f86 }, { s: lay(human, ...PILLOW), look: 'pillow' },
+    { s: lay(human, v(-126, 32.4, -130), v(106, 12.8, 60), 7), look: 'mattress', tint: 0x5b6f86 },
     { s: box(v(-60, 214, -60), v(112, 0.8, 132), 0.4), look: 'canvas', tint: 0xb59a6a }, ...[[-168, -188], [-168, 68], [48, -188], [48, 68]].map(([x, z]) => ({ s: cyl(v(x, 107, z), 1.6, 107), look: 'metal' as const })),
     // 탁자와 등
     { s: box(v(28, 27, 20), v(25, 1.2, 22), 0.5), look: 'wood' }, ...legs(28, 20, 21, 18, 25.8, 1.2, 'metal'), ...bedside(phone, coil), { s: cyl(v(38, 39, 34), 4.6, 8), look: 'shade' }, { s: cyl(v(38, 29.6, 34), 5.6, 1.4), look: 'metal' },

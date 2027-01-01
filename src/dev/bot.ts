@@ -1,7 +1,7 @@
 import { C, TEMPER, ZONES, ZoneId } from '../core/config';
 import { Input, Sim, idle } from '../core/sim';
 import { V3, add, dist, rng, v } from '../core/vec';
-import { HOSTS, sdGroup, zoneOf } from '../core/hosts';
+import { HOSTS, sdGroup, zoneOf, zonesOf } from '../core/hosts';
 import { Pin, atRest, enter, pin, pinned } from '../core/stage';
 import { MAP, distance, normal, probe } from '../core/world';
 
@@ -24,7 +24,7 @@ function search(name: string): Spot {
   if (name === 'water') { const w = { p: above(v(MAP.water.x - 7, 0, MAP.water.z - 6)), n: v(0, 1, 0) }; found.set(`${MAP.id}/${name}`, w); return w; }
   const [id, zone, side] = name.split(':'), host = HOSTS.find((h) => h.id === id)!, r = rng(7), hits: Spot[] = [];
   for (const g of host.groups) {
-    if (side ? g.id !== side : !g.pet && !g.parts.some((q) => q.zone === zone)) continue;
+    if (side ? g.id !== side : !g.pet && !zonesOf(g).includes(zone as ZoneId)) continue;
     const { lo, hi } = g.box, hints = g.pet?.hints(zone as ZoneId) ?? [];
     const pick = (k: 'x' | 'y' | 'z', i: number) => (hints.length ? hints[i % hints.length][k] + (r() - 0.5) * 6 : lo[k] + (hi[k] - lo[k]) * r());
     for (let i = 0; i < 2600 && hits.length < 260; i++) {
@@ -82,7 +82,7 @@ export class Bot {
     this.away -= dt;
     const p = sim.pos, flat = Math.hypot(goal.x - p.x, goal.z - p.z);
     if (this.away > 0) { inp.y = 1; return inp; }
-    const cruise = name === 'swarm' ? goal.y : 172, busy = at.pin?.g.pet && sim.night.walking(at.pin.g.pet.def.id); // 걷는 동물은 다시 누울 때까지 위에서 기다린다
+    const cruise = name === 'swarm' ? goal.y : 172, aimed = sim.strikes.some((s) => !s.done && dist(s.target, at.p) < TEMPER[s.host.def.id].hitR * 2.5), busy = aimed || (at.pin?.g.pet && sim.night.walking(at.pin.g.pet.def.id)); // 손이 오는 자리와 걷는 동물은 위에서 기다린다
     let to: V3;
     if (flat > 2.5 || busy) to = p.y < cruise - 12 && flat > 25 ? v(p.x, cruise, p.z) : v(goal.x, cruise, goal.z);
     else to = v(goal.x, goal.y, goal.z);

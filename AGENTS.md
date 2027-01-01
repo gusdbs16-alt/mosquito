@@ -23,7 +23,7 @@
 
 - 쓰기는 이 폴더 안에서만 한다. 다른 프로젝트 폴더는 읽기만 한다.
 - 커밋, push, 공개는 사용자가 요청할 때만 한다.
-- 외부 모델·소리·그림을 넣을 때는 라이선스와 출처를 `docs/assets.md`에 적는다. 지금은 모두 코드로 만든다.
+- 외부 모델·소리·그림을 넣을 때는 라이선스와 출처를 `docs/assets.md`에 적는다. 사람만 MakeHuman(CC0) 자료이고 나머지는 코드로 만든다.
 - 실제로 돌려 확인한 것과 추정한 것을 구분해 보고한다.
 
 ## 명령
@@ -34,5 +34,6 @@
 | `npm run check` | 하네스 검사 + 타입 검사 + 단위 시험 |
 | `node tests/play.mjs scenes` | 브라우저 시험의 일부만. `scenes`, `cast`(캐릭터), `bot`, `night`(밤의 일), `maps`(맵과 위험), `life`(생애와 다른 모기), `bites`(동물의 무는 자리), `welts`(물린 자국), `move`(사람의 움직임)는 셋까지 동시에 돌려도 되고 `fps`는 혼자 돌린다 |
 | `conda run -n cli python scripts/sheet.py [첫 숫자]` | 그림을 네 장씩 묶어 한눈에 보기 |
+| `/opt/homebrew/Caskroom/miniforge/base/envs/cli/bin/python scripts/human/build.py [단계] [끝 단계]` | 사람을 다시 만든다 (`body`, `wear`, `quilt`, `settle`, `bake`, `paint`. 모두 1분 반쯤). 먼저 `docs/assets.md`의 자료를 `tmp/mh/`에 받는다 |
 | `npm run test:play` | 빌드한 게임을 설치된 Chrome으로 열어 키 입력과 봇 완주를 시험하고 그림을 `tmp/play/`에 저장 |
 | `git push` (main) | GitHub Actions가 `check`를 통과한 판만 https://gusdbs16-alt.github.io/mosquito/ 에 배포 |

@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { QUILT } from '../core/hosts';
-import { WELTS, WELT_GLSL } from './welts';
 
 /** 모든 재질이 함께 쓰는 값 */
 export const shared = {
@@ -10,7 +8,7 @@ export const shared = {
 /** 흐르는 물의 시각 */
 export const MOVING = { uTime: { value: 0 } };
 
-const COMMON = /* glsl */ `
+export const COMMON = /* glsl */ `
 uniform float uSense; uniform float uTime; uniform float uHeat; uniform float uVein;
 varying vec3 vObj;
 float h13(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
@@ -40,18 +38,18 @@ export function addSense(m: THREE.Material, heat: number | string) {
       #include <tonemapping_fragment>`);
   };
 }
-export type Kind = 'body' | 'quilt' | 'wood' | 'floor' | 'cloth' | 'plain' | 'plaster' | 'water' | 'stone' | 'rubble' | 'earth' | 'bark' | 'rope' | 'spotted' | 'panel';
-const QUILT_GLSL = `vec2 qq=vec2(vObj.x+138.,vObj.z+130.)/${QUILT.toFixed(1)}, qe=abs(fract(qq)-.5); float sheet=1.-smoothstep(-137.2,-136.9,vObj.x), seam=max(qe.x,qe.y);`;
+export type Kind = 'jersey' | 'twill' | 'waffle' | 'linen' | 'wood' | 'floor' | 'cloth' | 'plain' | 'plaster' | 'water' | 'stone' | 'rubble' | 'earth' | 'bark' | 'rope' | 'spotted' | 'panel';
+/** 몸에 걸친 천은 uv를 따라 짠다 (천 위의 cm) */
+const WORN: Partial<Record<Kind, number>> = { jersey: 150, twill: 150, waffle: 1, linen: 1 };
+const WAFFLE = 'vec2 wf=abs(fract(vCm/.95)-.5)*2.; float rib=max(wf.x,wf.y);';
 const HEIGHT: Record<Kind, string> = {
-  quilt: `${QUILT_GLSL} vec3 w=vObj*22.; float hh=(sin(w.x+w.y*.6)*sin(w.z+w.y*.6))*.006*seen(.28,px)+vn(vObj*.8)*.1*seen(1.2,px)-(1.-sheet)*smoothstep(.485,.497,seam)*.12*seen(1.,px);`,
-  body: `float hS=0.,hC=0.,hF=0.;
-    if(vMat.x>.02){ hS=cells(vObj*8.+vn(vObj*3.)*1.2)*.0045*seen(.125,px)+vn(vObj*24.)*.0025*seen(.04,px)+vn(vObj*1.3)*.03*seen(.5,px); }
-    if(vMat.y>.02){ vec3 q=vObj*22.; hC=(sin(q.x+q.y*.6)*sin(q.z+q.y*.6))*.006*seen(.28,px)+vn(vObj*.8)*.12*seen(1.2,px); }
-    if(vMat.z>.02){ hF=vn(vObj*vec3(1.2,5.,5.))*.16*seen(.3,px)+vn(vObj*vec3(.4,1.6,1.6))*.3*seen(.8,px); }
-    float hh=hS*vMat.x+hC*vMat.y+hF*vMat.z+weltH(vW)*vMat.x;`,
+  jersey: `float hh=(abs(sin(vCm.x*34.))*.6+.4*abs(sin(vCm.y*26.+sin(vCm.x*34.))))*.006*seen(.12,px)+vn(vObj*1.1)*.05*seen(1.,px);`,
+  twill: `float hh=sin((vCm.x+vCm.y)*40.)*.005*seen(.12,px)+vn(vObj*.9)*.07*seen(1.,px);`,
+  waffle: `${WAFFLE} float hh=smoothstep(.45,1.,rib)*.11*seen(.95,px)+sin(vCm.x*52.)*sin(vCm.y*52.)*.004*seen(.1,px)+vn(vObj*.5)*.1*seen(2.,px);`,
+  linen: `float hh=(sin(vCm.x*40.)*sin(vCm.y*40.))*.004*seen(.14,px)+vn(vObj*vec3(.5,.5,.9))*.12*seen(1.4,px);`,
   wood: `float hh=vn(vObj*vec3(.35,.6,6.))*.03*seen(.25,px);`,
   floor: `float gap=min(abs(fract(vObj.z/13.)-.5),.5); float hh=smoothstep(.5,.475,gap)*.12+vn(vObj*vec3(.35,1.,7.))*.02*seen(.2,px);`,
-  cloth: `vec3 q=vObj*9.; float hh=sin(q.x)*sin(q.z+q.y)*.03*seen(.6,px)+vn(vObj*.5)*.2;`,
+  cloth: `vec3 q=vObj*9.; float hh=sin(q.x)*sin(q.z+q.y)*.03*seen(.6,px)+vn(vObj*.25)*.2;`,
   plain: `float hh=0.;`,
   plaster: `float hh=fbm(vObj*.9)*.07*seen(1.,px);`,
   water: `float hh=(vn(vObj*vec3(.16,0.,.09)+vec3(0.,uTime*.35,uTime*.25))+.5*vn(vObj*vec3(.4,0.,.3)-vec3(uTime*.3,uTime*.5,0.)))*.55;`,
@@ -64,22 +62,11 @@ const HEIGHT: Record<Kind, string> = {
   spotted: `float hh=vn(vObj*2.2)*.09*seen(.5,px);`,
 };
 const TINT: Record<Kind, string> = {
-  quilt: `{ ${QUILT_GLSL} vec2 id=floor(qq); float n=mod(id.x*3.+id.y*5.,7.);
-    vec3 c=n<1.?vec3(.78,.4,.14):n<2.?vec3(.82,.68,.45):n<3.?vec3(.62,.2,.12):n<4.?vec3(.34,.43,.27):n<5.?vec3(.85,.55,.2):n<6.?vec3(.8,.72,.58):vec3(.25,.34,.42);
-    float dots=smoothstep(.17,.13,length(fract(qq*5.+.5*mod(floor(qq.y*5.),2.)*vec2(1.,0.))-.5)); if(mod(id.x+id.y*2.,3.)<1.) c=mix(c,vec3(.93,.88,.78),dots*.55*seen(1.,px));
-    float dash=step(.45,fract((qe.x>qe.y?qq.y:qq.x)*14.)); c=mix(c,vec3(.95,.9,.8),smoothstep(.012,.006,abs(seam-.455))*dash*.8*seen(.4,px));
-    diffuseColor.rgb=mix(c,vec3(.84,.79,.7),sheet)*(.92+.14*vn(vObj*.3)); }`,
-  body: `float mot=vn(vObj*.5)*.7+vn(vObj*1.1)*.3*seen(.9,px); vec3 c=diffuseColor.rgb;
-    c=mix(c,c*vec3(1.05,.9,.87),vMat.x*smoothstep(.35,.7,mot)*.5*uVein);
-    float vein=1.-smoothstep(.0,.035,abs(vn(vObj*vec3(.16,.3,.3)+7.)-.5)); c=mix(c,c*vec3(.76,.86,.98),vMat.x*vein*.16*uVein*seen(1.2,px));
-    if(vMat.y>.5){ vec3 g=vObj/3.4; g.xz+=.5*mod(floor(g.y),2.); float dot3=length(fract(g)-.5); c=mix(c,vec3(.86,.8,.66),smoothstep(.27,.2,dot3)*.85*seen(1.6,px)); }
-    c*=mix(1.,.93+.07*cells(vObj*8.+vn(vObj*3.)*1.2),vMat.x*seen(.125,px)); c*=mix(1.,.92+.16*vn(vObj*5.),vMat.x*seen(.2,px));
-    c*=mix(1.,.7+.6*vn(vObj*vec3(.8,4.,4.)),vMat.z);
-    if(uWeltN>0) c=weltTint(c,weltAt(vW)*vMat.x);
-    diffuseColor.rgb=c;`,
+  jersey: `diffuseColor.rgb*=.95+.06*vn(vObj*.4);`, twill: `diffuseColor.rgb*=(.9+.14*vn(vObj*.5))*(1.+.12*sin((vCm.x+vCm.y)*40.)*seen(.12,px));`,
+  waffle: `${WAFFLE} diffuseColor.rgb*=mix(.9,.74+.3*smoothstep(.3,1.,rib),seen(.95,px))*(.94+.1*vn(vObj*.2));`, linen: `diffuseColor.rgb*=.95+.07*vn(vObj*.3);`,
   wood: `diffuseColor.rgb*=.72+.5*vn(vObj*vec3(.12,.12,1.4)+vn(vObj*.1)*2.);`,
   floor: `float id=floor(vObj.z/13.); float cut=floor((vObj.x+h13(vec3(id,1.,2.))*90.)/90.); diffuseColor.rgb*=(.68+.5*h13(vec3(id,cut,3.)))*(.8+.35*vn(vObj*vec3(.06,1.,.9)));`,
-  cloth: `diffuseColor.rgb*=.88+.2*vn(vObj*.35);`, plain: ``, plaster: `diffuseColor.rgb*=.93+.12*fbm(vObj*.05);`,
+  cloth: `diffuseColor.rgb*=.95+.07*vn(vObj*.3);`, plain: ``, plaster: `diffuseColor.rgb*=.93+.12*fbm(vObj*.05);`,
   water: ``, stone: `diffuseColor.rgb*=.68+.55*fbm(vObj*.16)+.12*(h13(floor(vObj*3.))-.5)*seen(.33,px);`,
   rubble: `float st=cells(vObj*.055+vn(vObj*.04)*.5); diffuseColor.rgb*=mix(vec3(1.12,1.04,.92),vec3(.62,.63,.66)*(.75+.6*vn(vObj*.05)),smoothstep(.15,.5,st))*(.8+.35*fbm(vObj*.3));`,
   earth: `diffuseColor.rgb*=(.7+.55*fbm(vObj*.03))*(.84+.3*vn(vObj*.5))*(1.+.25*(step(.93,vn(vObj*1.3))));`,
@@ -91,20 +78,17 @@ const TINT: Record<Kind, string> = {
 
 export function mat(kind: Kind, p: THREE.MeshStandardMaterialParameters & { heat?: number; vein?: number } = {}): THREE.MeshStandardMaterial {
   const { heat = 0.06, vein = 1, ...rest } = p, m = new THREE.MeshStandardMaterial({ roughness: 0.85, ...rest });
+  const cm = WORN[kind], own = cm ? 'varying vec2 vCm;' : '';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, MOVING, { uHeat: { value: heat }, uVein: { value: vein } }, kind === 'body' ? WELTS : {});
-    const at = kind === 'body' ? 'attribute vec3 aMat; varying vec3 vMat; varying vec3 vW; ' + WELT_GLSL : '';
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${at} varying vec3 vObj;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${kind === 'body' ? 'vObj=position; vMat=aMat; vW=(modelMatrix*vec4(position,1.)).xyz; if(uWeltN>0) transformed+=normal*weltH(vW)*aMat.x;' : kind === 'quilt' ? 'vObj=position;' : 'vObj=(modelMatrix*vec4(position,1.)).xyz;'}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${kind === 'body' ? 'varying vec3 vMat; varying vec3 vW;' + WELT_GLSL : ''}\n${COMMON}`)
+    Object.assign(s.uniforms, shared, MOVING, { uHeat: { value: heat }, uVein: { value: vein } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n varying vec3 vObj; ${own}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${cm ? `vObj=position; vCm=uv*${cm.toFixed(1)};` : 'vObj=(modelMatrix*vec4(position,1.)).xyz;'}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${own}\n${COMMON}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n float px=length(fwidth(vObj));\n ${TINT[kind]}`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${kind === 'body' ? 'if(uWeltN>0) roughnessFactor*=1.-.5*weltAt(vW).x*vMat.x; // 부어서 팽팽한 살은 윤이 난다' : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n { ${HEIGHT[kind]} ${kind === 'plain' ? '' : 'normal=bump(normal,-vViewPosition,hh,1.);'} }`)
       .replace('#include <tonemapping_fragment>', `
-${kind === 'body' ? 'gl_FragColor.rgb+=diffuseColor.rgb*vec3(.05,.022,.012)*vMat.x; gl_FragColor.rgb+=diffuseColor.rgb*vec3(1.,.42,.3)*vMat.x*.08*pow(1.-clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),2.);' : ''}
         float rim=pow(clamp(dot(normalize(normal),normalize(vViewPosition)),0.,1.),.8);
-        float ht=uHeat${kind === 'body' ? '*(vMat.x+vMat.y*.5+vMat.z*.62)' : ''}*(.62+.38*rim);
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,heatRamp(ht)+gl_FragColor.rgb*.25,uSense);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,heatRamp(uHeat*(.62+.38*rim))+gl_FragColor.rgb*.25,uSense);
         #include <tonemapping_fragment>`);
   };
   m.customProgramCacheKey = () => kind;

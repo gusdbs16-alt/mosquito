@@ -17,7 +17,7 @@ const open = async (query) => { const p = await browser.newPage({ viewport: { wi
   await p.goto(url + query, { timeout: 90000 }); await p.waitForFunction(() => window.mosquito?.frames > 5, null, { timeout: 60000 }); const [glow, least] = await p.evaluate(() => [window.mosquito.view.glow, window.mosquito.least]); ok('처음 열렸을 때 어두운 밤이다', glow < 4.6, `달빛 ${glow.toFixed(1)}, 가장 짧은 프레임 ${least.toFixed(0)}ms`); return p; };
 const shot = (p, n) => p.screenshot({ path: `${out}${n}.png` });
 // 보이는 몸의 점마다 부딪히는 몸까지의 거리를 잰다. 털 길이의 60%에 앉으므로 그만큼 빼고 본다
-const same = async (p, id, when) => { const [mid, most] = await p.evaluate((id) => { const m = window.mosquito, q = m.view.hosts.pets.find((x) => x.id === id), e = q.samples(160).map(({ p, fur }) => Math.abs(m.distance({ x: p.x, y: p.y, z: p.z }) + fur * 0.6)).sort((a, b) => a - b); return [e[Math.floor(e.length * 0.5)], e[Math.floor(e.length * 0.9)]]; }, id); ok(`${id} ${when}: 보이는 몸과 부딪히는 몸이 같다`, mid < 0.35 && most < 1.2, `가운데 ${mid.toFixed(2)}cm, 90% ${most.toFixed(2)}cm`); };
+const same = async (p, id, when) => { const [mid, most] = await p.evaluate((id) => { const m = window.mosquito, q = m.view.hosts.pets.find((x) => x.id === id), e = (q ? q.samples(160) : m.view.hosts.human.samples(400).map((p) => ({ p, fur: 0 }))).map(({ p, fur }) => Math.abs(m.distance({ x: p.x, y: p.y, z: p.z }) + fur * 0.6)).sort((a, b) => a - b); return [e[Math.floor(e.length * 0.5)], e[Math.floor(e.length * 0.9)]]; }, id); ok(`${id} ${when}: 보이는 몸과 부딪히는 몸이 같다`, mid < 0.35 && most < 1.2, `가운데 ${mid.toFixed(2)}cm, 90% ${most.toFixed(2)}cm`); };
 try {
   if (run('scenes')) {
   const p = await open('?test&calm&seed=1');
@@ -53,7 +53,7 @@ try {
   }
   if (run('cast')) {
   const p = await open('?test&calm&seed=1'); await p.click('#start'); await p.waitForTimeout(400);
-  for (const id of ['many', 'jjabdam', 'milk', 'hoppang']) await same(p, id, '누워 있을 때');
+  for (const id of ['human', 'many', 'jjabdam', 'milk', 'hoppang']) await same(p, id, '누워 있을 때');
   const cam = async (name, from, to, o = {}) => { await p.evaluate(([f, t, o]) => { const m = window.mosquito; m.view.free = [f, t]; m.sim.strikes.length = 0; Object.assign(m.sim, { mode: 'fly', pos: { x: 230, y: 240, z: 190 }, vel: { x: 0, y: 0, z: 0 } }); m.sim.hosts.forEach((h, i) => { h.alert = 0; h.awake = o.awake?.includes(i) ? 9 : 0; }); if (o.at) m.sim.pos = { x: o.at[0], y: o.at[1], z: o.at[2] }; }, [from, to, o]); await p.waitForTimeout(o.wait ?? 450); await shot(p, name); };
   await cam('20-human', [-95, 135, -30], [-150, 55, -130]); await cam('21-face', [-172, 100, -96], [-186, 66, -127]); await cam('22-face-side', [-150, 72, -92], [-187, 65, -126]); await cam('23-body', [-20, 130, -40], [-100, 48, -128]);
   await cam('24-many', [120, 72, -52], [141, 60, -112]); await cam('25-jjabdam', [-95, 45, 62], [-150, 14, 34]); await cam('26-milk', [8, 34, 84], [60, 18, 58]); await cam('27-hoppang', [84, 36, 150], [114, 18, 92]);
@@ -84,7 +84,7 @@ try {
   const V = { bedroom: [[215, 200, 180], [-60, 40, -60]], living: [[250, 190, 40], [-60, 40, 0]], yard: [[250, 210, 220], [-20, 40, 0]], camp: [[180, 170, 210], [0, 40, 0]] };
   for (const [i, [map, name]] of [['bedroom', '침실'], ['living', '거실'], ['yard', '한옥 마당'], ['camp', '캠핑장']].entries()) {
     await p.click(`#maps label:has-text("${name}")`); await p.waitForTimeout(500); ok(`${name}: 시작 화면에서 고른다`, await sim((s, m) => s.map.id === m, map)); await shot(p, `6${i}-${map}-title`);
-    await p.click('#start'); await free(...V[map]); await p.waitForTimeout(700); await shot(p, `6${i}-${map}`); for (const id of ['many', 'jjabdam', 'milk', 'hoppang']) await same(p, id, `${name}에서`);
+    await p.click('#start'); await free(...V[map]); await p.waitForTimeout(700); await shot(p, `6${i}-${map}`); for (const id of ['human', 'many', 'jjabdam', 'milk', 'hoppang']) await same(p, id, `${name}에서`);
     const T = await sim((s) => s.map.trap); let end = 'human';
     if (map === 'living') {
       await free([T.at.x + 14, T.at.y + 6, T.at.z - 34], [T.at.x, T.at.y, T.at.z]); await put([T.at.x + 6, T.at.y - 6, T.at.z]); await until((s) => s.trap.stuck); await p.waitForTimeout(600); await shot(p, '65-web');
@@ -182,7 +182,7 @@ try {
   const differ = async (a, b) => p.evaluate(async ([a, b]) => { const [x, y] = await Promise.all([a, b].map(async (s) => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; })); let n = 0; for (let k = 0; k < x.length; k += 4) if (Math.abs(x[k] - y[k]) + Math.abs(x[k + 1] - y[k + 1]) + Math.abs(x[k + 2] - y[k + 2]) > 36) n++; return n; }, [a.toString('base64'), b.toString('base64')]);
   const UP = [[-80, 125, -40], [-145, 60, -130]], LOW = [[-5, 105, -45], [-70, 54, -112]];
   for (const [limb, at, cam] of [['armL', 'human:neck', UP], ['armR', 'human:arm:armL', UP], ['legR', 'human:calf:legL', LOW], ['legL', 'human:foot:legR', LOW]]) {
-    await hold(limb, at, null, cam); const lie = await p.screenshot(); await hold(limb, at, 0, cam); const first = await p.screenshot(); await hold(limb, at, 0.95 + 1.249, cam); const last = await p.screenshot(); await hold(limb, at, 0.5, cam); await shot(p, `C-${limb}-lift`); await hold(limb, at, 0.95, cam); const hit = await p.screenshot({ path: `${out}C-${limb}-hit.png` });
+    await hold(limb, at, null, cam); const lie = await p.screenshot(); await hold(limb, at, 0, cam); const first = await p.screenshot(); await hold(limb, at, 0.95 + 1.499 /* config의 armBack 직전 */, cam); const last = await p.screenshot(); await hold(limb, at, 0.5, cam); await shot(p, `C-${limb}-lift`); await hold(limb, at, 0.95, cam); const hit = await p.screenshot({ path: `${out}C-${limb}-hit.png` });
     const [a, b, c] = [await differ(lie, first), await differ(lie, last), await differ(lie, hit)]; ok(`${limb}: 움직임의 처음과 끝이 누운 모습 그대로다`, a < 60 && b < 60 && c > 3000, `다른 점 ${a}, ${b}. 때릴 때 ${c}`);
   }
   await hold('armL', [-135, 100, -70], 0.8, UP, true); await shot(p, 'C-air'); await p.close();

@@ -5,6 +5,7 @@ import { add, facing, mul, v } from '../core/vec';
 import type { GameMap, MapId } from '../core/maps';
 import { distance } from '../core/world';
 import { shared } from './detail';
+import { KEY } from './human';
 import { HostsView } from './hosts';
 import { Mosquito } from './mosquito';
 import { BroodView } from './brood';
@@ -41,7 +42,7 @@ export class View {
     if (this.room?.map === map) return;
     if (this.room) this.room.root.visible = false;
     let r = this.rooms.get(map.id); if (!r) { r = new Room(map); this.rooms.set(map.id, r); this.scene.add(r.root); r.root.traverse((o) => { if ((o as THREE.Light).isLight) o.layers.enable(1); }); }
-    this.room = r; r.root.visible = true; this.reset();
+    this.room = r; r.root.visible = true; KEY.value.copy(r.key); this.reset();
   }
   private resize() {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); this.renderer.setSize(innerWidth, innerHeight, false);

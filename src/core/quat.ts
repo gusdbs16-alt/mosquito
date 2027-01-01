@@ -20,8 +20,10 @@ export function swing(a: V3, b: V3): Q {
 export const angle = (q: Q) => 2 * Math.acos(clamp(Math.abs(q[3]), 0, 1));
 /** 회전을 max 라디안까지만 남긴다 */
 export const limit = (q: Q, max: number): Q => { const a = angle(q); return a <= max ? q : slerp(ONE, q, max / a); };
-export function slerp(a: Q, b: Q, t: number): Q {
-  let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]; const s = d < 0 ? -1 : 1; d = Math.min(1, d * s);
+/** 도는 쪽. 보통은 가까운 쪽이고, 시간에 따라 변하는 회전을 섞을 때는 처음에 정한 쪽을 지켜야 튀지 않는다 */
+export const way = (a: Q, b: Q) => (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1);
+export function slerp(a: Q, b: Q, t: number, s = way(a, b)): Q {
+  const d = clamp((a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]) * s, -0.999, 1);
   const h = Math.acos(d), n = Math.sin(h), x = n < 1e-4 ? 1 - t : Math.sin((1 - t) * h) / n, y = (n < 1e-4 ? t : Math.sin(t * h) / n) * s;
   return unit([a[0] * x + b[0] * y, a[1] * x + b[1] * y, a[2] * x + b[2] * y, a[3] * x + b[3] * y]);
 }

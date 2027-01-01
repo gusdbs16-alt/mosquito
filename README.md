@@ -72,7 +72,7 @@
 | ![의자 위에서 자는 매니](docs/images/many.jpg) | ![방석 위에 몸을 말고 옆으로 누워 자는 짭담이](docs/images/jjabdam.jpg) | ![러그 위에서 자는 우유와 호빵이](docs/images/milk-hoppang.jpg) |
 | 잠귀가 밝고 앞발이 빠릅니다 | 옆으로 누워 깊이 잡니다. 배가 드러나 있습니다 | 우유는 뜨개옷을 입었고, 호빵이는 등 털이 짧습니다 |
 
-![물방울무늬 잠옷을 입고 베개를 베고 자는 사람](docs/images/human.jpg)
+![흰 티셔츠를 입고 이불을 덮고 자는 사람](docs/images/human.jpg)
 
 사람은 이불을 덮고 잡니다. 사람에게서는 피를 60, 동물에게서는 35까지 얻을 수 있습니다.
 
@@ -112,7 +112,7 @@ http://localhost:5197 을 엽니다. 주소 끝에 `?bot`을 붙이면 봇이 �
 
 ## 개발
 
-TypeScript와 [three.js](https://threejs.org)로 만들었습니다. 모델, 무늬, 소리는 외부 파일 없이 모두 코드로 만듭니다.
+TypeScript와 [three.js](https://threejs.org)로 만들었습니다. 사람은 [MakeHuman](https://static.makehumancommunity.org)의 CC0 자료로 만들었고, 동물과 방과 소리는 모두 코드로 만듭니다.
 
 ```sh
 npm run check       # 규칙 검사, 타입 검사, 단위 시험
@@ -125,4 +125,4 @@ main에 올리면 `check`를 통과한 것만 웹사이트에 배포됩니다.
 - [ARCHITECTURE.md](ARCHITECTURE.md): 코드 구조와 맵과 동물을 추가하는 법
 - [docs/progress.md](docs/progress.md): 진행 기록과 남은 문제
 - [docs/20261231_mosquito_facts.md](docs/20261231_mosquito_facts.md): 규칙의 근거
-- [docs/assets.md](docs/assets.md): 글꼴과 라이브러리의 출처와 라이선스
+- [docs/assets.md](docs/assets.md): 사람, 글꼴, 라이브러리의 출처와 라이선스

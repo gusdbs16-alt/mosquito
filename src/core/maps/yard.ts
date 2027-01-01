@@ -1,6 +1,6 @@
 import { ball, box, cap, cyl, ell } from '../sdf';
 import { v } from '../vec';
-import { GameMap, Lying, PILLOW, Solid, bedside, lay, legs } from './kit';
+import { GameMap, Lying, Solid, bedside, lay, legs } from './kit';
 
 const human: Lying = { at: v(70, 45.2, 40), turn: 1 }, phone = v(-8, 40.2, -28), coil = v(-12, 40.4, 6), many = { at: v(-34, 42.1, -190), yaw: 0 }, milk = { at: v(-92, 0.6, 38), yaw: -1.25 }, hoppang = { at: v(-64, 0.6, 94), yaw: -0.45 };
 /** 뚜껑 덮은 장독. [x, z, 반지름, 높이] */
@@ -24,7 +24,7 @@ export const yard: GameMap = {
   solids: [
     // 평상과 요
     { s: box(v(60, 34, 40), v(84, 5, 118), 1), look: 'wood' }, ...legs(60, 40, 74, 106, 29, 5, 'darkwood'), ...legs(60, 40, 74, 0, 29, 5, 'darkwood').slice(1, 3),
-    { s: lay(human, v(-126, 42, -130), v(106, 3.2, 60), 3), look: 'mattress' }, { s: lay(human, ...PILLOW), look: 'pillow' }, ...bedside(phone, coil),
+    { s: lay(human, v(-126, 42, -130), v(106, 3.2, 60), 3), look: 'mattress' }, ...bedside(phone, coil),
     // 청사초롱
     { s: cap(v(-40, 0, -64), v(-40, 114, -64), 2.2, 1.6), look: 'darkwood' }, { s: cyl(v(-40, 128, -64), 11, 14), look: 'shade' },
     // 대청마루: 마루, 기둥, 벽, 지붕, 댓돌

@@ -119,7 +119,7 @@ export class Flock {
   }
 
   private land(sim: Sim, k: Kin, g: { p: V3; n: V3; pin: Pin | null }) {
-    k.pos = add(g.p, g.n, C.sitHeight); k.up = g.n; k.vel = v(); k.mode = 'sit'; k.t = 0; k.itch = 0; k.pin = g.pin; k.goal = null; k.welt = null;
+    k.pos = add(g.p, g.n, C.sitHeight); k.up = g.n; for (let i = 0; i < 4; i++) { const d = distance(k.pos); if (d > C.sitHeight - 0.05) break; k.pos = add(k.pos, normal(k.pos), C.sitHeight - d); } k.vel = v(); k.mode = 'sit'; k.t = 0; k.itch = 0; k.pin = g.pin; k.goal = null; k.welt = null;
     if (k.task === 'blood') sim.events.push({ type: 'kin', note: 'bite', kin: k, host: k.host! });
   }
 

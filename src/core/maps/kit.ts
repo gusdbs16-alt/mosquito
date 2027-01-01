@@ -4,7 +4,7 @@ import type { PetId } from '../pets';
 import { Shape, box, cap, cyl } from '../sdf';
 import { V3, v } from '../vec';
 
-export type Look = 'wood' | 'darkwood' | 'mattress' | 'pillow' | 'metal' | 'clay' | 'leaf' | 'water' | 'book' | 'shade' | 'wall' | 'plastic' | 'cushion'
+export type Look = 'wood' | 'darkwood' | 'mattress' | 'metal' | 'clay' | 'leaf' | 'water' | 'book' | 'shade' | 'wall' | 'plastic' | 'cushion'
   | 'sofa' | 'glass' | 'screen' | 'rope' | 'stone' | 'tile' | 'plaster' | 'canvas' | 'bark' | 'frog' | 'zapper' | 'air';
 export interface Solid { s: Shape; look: Look; tint?: number }
 export type MapId = 'bedroom' | 'living' | 'yard' | 'camp';
@@ -62,7 +62,6 @@ export function lay({ at, turn }: Lying, c: V3, h: V3, r: number): Shape {
   const [X, Z] = TURN[turn], a = c.x - BED.x, b = c.z - BED.z, side = turn % 2 === 1;
   return box(v(at.x + X.x * a + Z.x * b, at.y + c.y - BED.y, at.z + X.z * a + Z.z * b), side ? v(h.z, h.y, h.x) : h, r);
 }
-export const PILLOW: [V3, V3, number] = [v(-196, 48.6, -130), v(20, 5.4, 33), 5.2];
 
 /** 네 다리 */
 export const legs = (cx: number, cz: number, dx: number, dz: number, top: number, r: number, look: Look = 'wood'): Solid[] =>

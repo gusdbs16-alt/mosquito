@@ -1,7 +1,7 @@
 // 사람의 팔다리가 움직이는 자세. 누운 몸을 관절에서 휘어 만든다. 좌표는 모두 누운 자리(LAID)를 기준으로 한다
 import { C } from './config';
 import { Chain, HOSTS, LAID, Limb, sdGroup } from './hosts';
-import { ONE, Q, about, angle, cross, limit, qinv, qmul, slerp, spin, swing, turnTo, twist } from './quat';
+import { ONE, Q, about, angle, cross, limit, qinv, qmul, slerp, spin, swing, turnTo, twist, way } from './quat';
 import type { Strike } from './sim';
 import { V3, add, clamp, dist, dot, len, mix, mul, norm, sub, toLocal, toWorld, v } from './vec';
 
@@ -32,33 +32,33 @@ function solve(c: Chain, W: V3, sw: number): { U: Q; L: Q; shift: V3; arm: V3[] 
   const [S0, E, w0] = c.p, a = dist(S0, E), b = dist(E, w0), far = (a + b) * 0.992, near = Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(C.fold)), hand = c.kind === 'hand';
   const r0 = sub(W, S0), d0 = len(r0), across = hand ? step((-r0.z * c.side) / 45) : 0;
   // 멀리 뻗으면 어깨가 나오고, 몸 건너로 뻗으면 윗몸이 돌아 어깨가 들린다
-  const shift = add(add(mul(r0, clamp(d0 - far * (hand ? 0.9 : 0.97), 0, hand ? 10 : 9) / d0), UP, 14 * across), v(0, 0, 1), -6 * across * c.side), S = add(S0, shift);
+  const shift = add(add(mul(r0, clamp(d0 - far * (hand ? 0.9 : 0.97), 0, hand ? 10 : 9) / d0), UP, 16 * across), v(0, 0, 1), -7 * across * c.side), S = add(S0, shift);
   const r = sub(W, S), dir = norm(r), D = clamp(len(r), near, far), x = (a * a + D * D - b * b) / (2 * D);
   const pole = spin(about(dir, sw * c.side), norm(flat(hand ? v(0.35, 0.45, 0.8 * c.side) : v(0.1, 1, 0.45 * c.side), dir)));
   const e = add(add(S, dir, x), pole, Math.sqrt(Math.max(0, a * a - x * x))), w = add(S, dir, D), U = swing(norm(sub(E, S0)), norm(sub(e, S)));
   return { U, L: qmul(swing(spin(U, norm(sub(w0, E))), norm(sub(w, e))), U), shift, arm: [S, e, w] };
 }
 /** 손바닥(뒤꿈치)을 p에 댄다. n: 표면의 바깥 방향, curl: 손가락을 굽힌 각 */
-function touch(c: Chain, p: V3, n: V3, sw: number, curl: number): Pose & { arm: V3[] } {
+function touch(c: Chain, p: V3, n: V3, sw: number, curl: number): Pose & { arm: V3[]; off: number } {
   const d2 = norm(sub(c.p[2], c.p[1])), side = cross(c.f, mul(c.u, -1)), hand = c.kind === 'hand';
-  let W = add(p, n, 5), fwd = c.f, far = 5.5, out!: Pose & { arm: V3[] };
+  let W = add(p, n, 5), fwd = c.f, far = hand ? 6 : 0, out!: Pose & { arm: V3[]; off: number };
   for (let i = 0; i < 8; i++) {
     const { U, L, shift, arm } = solve(c, W, sw), d = spin(L, d2); let T = L, H = qmul(L, about(side, 0.3));
     if (hand) {
       const g = flat(d, n); if (len(g) > 0.15) fwd = norm(g); else fwd = norm(flat(fwd, n));
       const rel = qmul(turnTo(c.f, c.u, fwd, n), qinv(L)), tw = limit(twist(rel, d), 1.75); T = qmul(tw, L); H = qmul(limit(qmul(rel, qinv(tw)), 1.15), T);
-      far = clamp(far + dist(W, arm[2]), 5.5, 10.5); W = add(add(p, spin(H, c.u), 3 - 0.3 * (far - 5.5)), spin(H, c.f), -far); // 손바닥이 모자라면 손가락으로 친다
-    } else W = add(p, n, 5);
-    out = { q: [U, L, T, H, qmul(H, about(side, curl))], shift, arm };
+      far = clamp(far + dist(W, arm[2]), 6, 14); W = add(add(p, spin(H, c.u), 1.7 - 0.1 * (far - 6)), spin(H, c.f), -far); // 손바닥이 모자라면 손가락으로 친다
+    } else { far = clamp(far + dist(W, arm[2]), 0, 13); W = add(add(p, n, 5), spin(H, c.f), -far); } // 닿지 않으면 발바닥 앞쪽을 댄다
+    out = { q: [U, L, T, H, qmul(H, about(side, curl))], shift, arm, off: 0 };
   }
-  return out;
+  out.off = dist(W, out.arm[2]); return out; // off: 닿지 못하고 남은 거리
 }
 
 const human = HOSTS[0];
-const SOFT: Record<string, number> = { blanket: 0.3, torso: 0.6 };
+const SOFT: Record<string, number> = { blanket: 0.3, torso: 1, pillow: 0.3 };
 /** 팔이 몸과 매트리스를 뚫는 깊이의 합. 이불과 옷은 눌리므로 덜 친다 */
 export function clash(l: Limb, [S, e, w]: V3[]): number {
-  let sum = 0; for (const [p, r] of [[mix(S, e, 0.7), 4.6], [e, 4.6], [mix(e, w, 0.33), 4.5], [mix(e, w, 0.66), 3.8], [w, 3.2]] as [V3, number][]) {
+  let sum = 0; for (const [p, r] of [[mix(S, e, 0.7), 4.2], [e, 3.9], [mix(e, w, 0.33), 4], [mix(e, w, 0.66), 3.3], [w, 2.6]] as [V3, number][]) {
     const q = toWorld(LAID, p); sum += Math.max(0, r - p.y + 45.2); for (const g of human.groups) if (g.id !== l.group) sum += Math.max(0, r - sdGroup(g, q)) * (SOFT[g.id] ?? 1); }
   return sum;
 }
@@ -67,15 +67,15 @@ const spin3 = (n: V3) => v(dot(n, LAID.x), dot(n, LAID.y), dot(n, LAID.z));
 /** 때리기 시작할 때 팔꿈치를 어느 쪽으로 낼지 고른다: 몸을 가장 덜 뚫는 쪽 */
 export function swivel(l: Limb, target: V3, n: V3): number {
   if (l.end !== 'hand') return 0; const c = l.chain!, g = goal(l, target, n); let best = 0, least = Infinity;
-  for (const a of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4]) { const k = clash(l, touch(c, g.p, g.n, a, 0).arm) + 0.5 * clash(l, touch(c, add(g.p, g.up, C.handLift), g.n, a, 0).arm) + Math.abs(a) * 2; if (k < least) { least = k; best = a; } }
+  for (const a of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4]) { const h = touch(c, g.p, g.n, a, 0), k = clash(l, h.arm) + h.off * 4 + 0.5 * clash(l, touch(c, add(g.p, g.up, C.handLift), g.n, a, 0).arm) + Math.abs(a) * 2; if (k < least) { least = k; best = a; } }
   return best;
 }
 
 const ease = (x: number) => { const t = step(x); return t * t * t * (t * (6 * t - 15) + 10); };
 const inner = (q: Pose['q']) => q.map((r, i) => (i ? qmul(qinv(q[i - 1]), r) : r)) as Pose['q'];
-/** 관절마다 굽은 각을 섞는다. 어깨가 먼저, 팔뚝과 손이 뒤따라 움직인다. k(lag): 늦는 정도를 넣으면 진행한 정도 */
-const blend = (a: Pose, b: Pose, k: (lag: number) => number): Pose => {
-  const A = inner(a.q), B = inner(b.q), q = A.map((r, i) => slerp(r, B[i], k([0, 0.5, 0.6, 0.85, 1][i]))) as Pose['q'];
+/** 관절마다 굽은 각을 섞는다. 어깨가 먼저, 팔뚝과 손이 뒤따라 움직인다. k(lag): 늦는 정도를 넣으면 진행한 정도, start: 도는 쪽을 정하는 자세 */
+const blend = (a: Pose, b: Pose, k: (lag: number) => number, start = a): Pose => {
+  const A = inner(a.q), B = inner(b.q), S = inner(start.q), q = A.map((r, i) => slerp(r, B[i], k([0, 0.5, 0.6, 0.85, 1][i]), way(S[i], B[i]))) as Pose['q'];
   for (let i = 1; i < 5; i++) q[i] = qmul(q[i - 1], q[i]); return { q, shift: mix(a.shift, b.shift, k(0)) };
 };
 /** 이 순간의 자세 */
@@ -86,7 +86,7 @@ export function poseOf(s: Strike): Pose {
   if (s.t < s.warn) { const k = ((s.t - slam) / C.slam) ** 2; return blend(hover, hit, () => k); }
   // 살짝 들었다가 느리게 내려놓는다
   const t = (s.t - s.warn - C.armHold) / (C.armBack - C.armHold), k = (lag: number) => ease((t - lag * 0.18) / 0.82);
-  return blend(blend(hit, hover, (lag) => 0.7 * k(lag)), REST, k);
+  return blend(blend(hit, hover, (lag) => 0.7 * k(lag)), REST, k, hit);
 }
 /** 두 마디 사이의 각 (펴면 π) */
 export const jointAngle = (c: Chain, p: Pose) => { const b = bones(c, p); return Math.acos(clamp(dot(norm(sub(add(c.p[0], p.shift), b.at[0])), norm(sub(b.at[2], b.at[0]))), -1, 1)); };

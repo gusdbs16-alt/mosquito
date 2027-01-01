@@ -1,6 +1,6 @@
 import { box, cap, cyl } from '../sdf';
 import { v } from '../vec';
-import { GameMap, Lying, PILLOW, bedside, fronds, lay, legs } from './kit';
+import { GameMap, Lying, bedside, fronds, lay, legs } from './kit';
 
 const human: Lying = { at: v(40, 45.2, 135), turn: 2 }, phone = v(108, 43.2, 48), coil = v(60, 43.4, 36), many = { at: v(-184, 63.3, -140), yaw: 0.6 }, milk = { at: v(-146, 0.8, 14), yaw: -1.25 }, hoppang = { at: v(-94, 0.8, 42), yaw: -0.45 };
 /** 거실: 펼친 소파에서 텔레비전을 보다 잠든 사람. 어항이 물가이고, 그 옆 구석에 거미줄이 있다 */
@@ -24,7 +24,7 @@ export const living: GameMap = {
   solids: [
     // 펼친 소파
     { s: box(v(40, 16, 135), v(112, 12, 62), 2), look: 'sofa' }, { s: lay(human, v(-126, 36, -130), v(106, 9.2, 60), 6), look: 'sofa' }, { s: box(v(40, 52, 203), v(118, 40, 7), 5), look: 'sofa' },
-    ...[-82, 162].map((x) => ({ s: box(v(x, 30, 140), v(9, 28, 62), 6), look: 'sofa' as const })), { s: lay(human, ...PILLOW), look: 'pillow' },
+    ...[-82, 162].map((x) => ({ s: box(v(x, 30, 140), v(9, 28, 62), 6), look: 'sofa' as const })),
     // 낮은 탁자
     { s: box(v(86, 40, 36), v(52, 2, 24), 1.2), look: 'wood' }, ...legs(86, 36, 46, 19, 38, 2.2), ...bedside(phone, coil), { s: cyl(v(76, 46.5, 24), 4, 4.5), look: 'clay', tint: 0xd8d2c4 },
     // 키 큰 등

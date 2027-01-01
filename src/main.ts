@@ -9,10 +9,16 @@ import { MAPS, MapId } from './core/maps';
 import { clamp } from './core/vec';
 import { distance, probe } from './core/world';
 import { Bot, NEAR, SPOTS, spot } from './dev/bot';
+import fieldUrl from './assets/human/field.bin?url';
+import { loadBody } from './core/body';
+import { loadHuman, unzip } from './render/human';
 import { View } from './render/view';
 import { Hud } from './ui/hud';
 
 const q = new URLSearchParams(location.search), botMode = q.has('bot'), speed = Number(q.get('speed')) || 1;
+const go = document.getElementById('start') as HTMLButtonElement;
+await Promise.all([unzip(fieldUrl).then(loadBody), loadHuman()]).catch((e) => { go.textContent = '불러오지 못했습니다. 새로 고쳐 주세요'; throw e; });
+go.disabled = false; go.textContent = '날아오르기';
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const view = new View(canvas), sound = new Sound();
 const stored = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, keep = (k: string, x: string) => { try { localStorage.setItem(k, x); } catch { /* 저장 못 해도 계속 */ } };

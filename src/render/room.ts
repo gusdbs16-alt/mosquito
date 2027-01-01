@@ -13,7 +13,7 @@ import { Weather } from './weather';
 
 const DRESS = { bedroom, living, yard, camp };
 const materials = (): Record<Look, THREE.Material> => ({
-  wood: mat('wood', { color: 0x9a6b42, roughness: 0.6 }), darkwood: mat('wood', { color: 0x4d3527, roughness: 0.55 }), mattress: mat('cloth', { color: 0xb9b5aa }), pillow: mat('cloth', { color: 0xc9c6bd, heat: 0.2 }),
+  wood: mat('wood', { color: 0x9a6b42, roughness: 0.6 }), darkwood: mat('wood', { color: 0x4d3527, roughness: 0.55 }), mattress: mat('cloth', { color: 0xb9b5aa }),
   metal: mat('plain', { color: 0x8d8576, metalness: 0.8, roughness: 0.35 }), clay: mat('plaster', { color: 0xa65f40 }), leaf: mat('plain', { color: 0x3f6b3a, roughness: 0.5 }),
   water: mat('water', { color: 0x16303c, roughness: 0.05, metalness: 0.3, heat: 0.02 }), book: mat('plain', { color: 0xffffff }), shade: mat('cloth', { color: 0xc7b79a, emissive: 0xffb36b, emissiveIntensity: 0 }),
   wall: mat('plaster', { color: 0x7f8b8c }), plastic: mat('plain', { color: 0xc4c9c6, roughness: 0.4 }), cushion: mat('cloth', { color: 0x7a4a3c }),
@@ -63,6 +63,8 @@ export class Room {
     this.root.add(this.moon, this.moon.target, this.hemi, this.lamp, this.small);
   }
 
+  /** 창이나 하늘에서 넓게 들어오는 빛의 방향. 사람의 살과 천이 이 빛에 은은히 빚어진다 */
+  get key() { return this.moon.position.clone().sub(this.moon.target.position).normalize().add(new THREE.Vector3(-0.1, 0.25, 0.45)).normalize(); }
   get glow() { return this.moon.intensity; }
   flash() { this.flashing = 1; }
   /** dawn: 0(한밤) ~ 1(해 뜰 때), lit: 사람이 깨어 불을 켰는가 */

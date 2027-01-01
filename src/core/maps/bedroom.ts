@@ -1,6 +1,6 @@
 import { ball, box, cap, cyl } from '../sdf';
 import { v } from '../vec';
-import { BED, GameMap, PILLOW, bedside, lay, legs, sprout } from './kit';
+import { BED, GameMap, bedside, lay, legs, sprout } from './kit';
 
 const human = { at: BED, turn: 0 as const }, phone = v(-201, 51.2, -52), coil = v(-226, 51.4, -29), fan = v(-52, 96, 160), many = { at: v(141, 45.6, -114), yaw: -0.35 }, milk = { at: v(62, 0.8, 58), yaw: -1.25 }, hoppang = { at: v(116, 0.8, 92), yaw: -0.45 };
 export const bedroom: GameMap = {
@@ -23,7 +23,7 @@ export const bedroom: GameMap = {
   solids: [
     // 침대
     { s: box(v(-126, 17, -130), v(108, 11, 62), 1.5), look: 'darkwood' }, { s: lay(human, v(-126, 36, -130), v(106, 9.2, 60), 5), look: 'mattress' },
-    { s: box(v(-236, 45, -130), v(3.5, 45, 62), 2), look: 'darkwood' }, { s: lay(human, ...PILLOW), look: 'pillow' },
+    { s: box(v(-236, 45, -130), v(3.5, 45, 62), 2), look: 'darkwood' },
     // 협탁과 등
     { s: box(v(-214, 25, -42), v(20, 25, 19), 1.5), look: 'wood' },
     { s: cyl(v(-214, 51.5, -42), 7, 1.5), look: 'metal' }, { s: cap(v(-214, 53, -42), v(-214, 68, -42), 0.9), look: 'metal' }, { s: cyl(v(-214, 78, -42), 12, 10), look: 'shade' },
